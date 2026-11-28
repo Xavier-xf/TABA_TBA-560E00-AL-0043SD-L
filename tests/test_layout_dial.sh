@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+tests=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+app=$tests/../app_cu_datin
+bin=$(mktemp "${TMPDIR:-/tmp}/layout-dial.XXXXXXXX")
+trap 'rm -f "$bin"' EXIT
+
+# A fifth write to the four-byte subarray can land in struct padding, not a red zone.
+"${CC:-cc}" -std=gnu11 -fsanitize=bounds -fno-sanitize-recover=bounds \
+    -I"$app/include/api" -I"$app/include/anyka" -I"$app/system/layout" \
+    -I"$app/system/src" -I"$app/system/ui" "$app/system/layout/layout_dial.c" \
+    "$app/system/src/dialog_box.c" "$tests/test_layout_dial.c" -o "$bin"
+"$bin"

@@ -333,14 +333,14 @@ static void dial_dialog_box_display(void)
  * 功能说明 : 初始化数字输入对话框控件
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 包含对话框图标、字体、光标初始化，最大输入长度为3位（光标max_index=3）
+ * 备    注 : 最多输入四位房号，max_index 为最后一位的下标
  *********************************************************************************************************/
 static void dial_number_dialog_box_init(void)
 {
 	icon box;
 	static char number_string[10];
 	STR_DialogFont font = {{0}, {0}, {0}, NULL, NULL, NULL};
-	STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, 3};
+	STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, sizeof(DialClass.home_id) - 1};
 
 	position box_pos = {{156, 220}, {174, 34}};
 	resource box_res = resource_get(ROM_R_IMG_CALL_PAGE_NUMBER_DIALOG_BOX_PNG);
@@ -418,13 +418,18 @@ static void dial_input_number_display(void)
  * 返 回 值 : 无
  * 备    注 : 索引大于0时才执行删除，删除后更新对话框显示内容
  *********************************************************************************************************/
-void dial_input_sub_number(void)
+static void dial_input_sub_number(void)
 {
-	if (DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index > 0)
+	STR_Cursor *cursor = &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor;
+	if (cursor->index == 0)
 	{
-		DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index--;
-		dial_number_dialog_box_font_change();
+		return;
 	}
+
+	cursor->index--;
+	DialClass.home_id[cursor->index] = 0;
+	dial_number_dialog_box_font_change();
+	dial_input_number_display();
 }
 
 /*********************************************************************************************************
@@ -432,18 +437,19 @@ void dial_input_sub_number(void)
  * 功能说明 : 向数字输入框添加单个数字
  * 形    参 : number：要添加的数字（0-9）
  * 返 回 值 : 无
- * 备    注 : 数字存入单元号数组，索引不超过最大值时递增索引并更新显示
+ * 备    注 : 输入框已满时不修改房号，也不重绘
  *********************************************************************************************************/
 void dial_input_add_number(unsigned char number)
 {
-	unsigned char index = DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index;
-	DialClass.home_id[index] = number;
-
-	if (index <= DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.max_index)
-	{ //   < 三位数     <=  四位数
-		DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index++;
-		dial_number_dialog_box_font_change();
+	STR_Cursor *cursor = &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor;
+	if (cursor->index >= sizeof(DialClass.home_id))
+	{
+		return;
 	}
+
+	DialClass.home_id[cursor->index] = number;
+	cursor->index++;
+	dial_number_dialog_box_font_change();
 	dial_input_number_display();
 }
 
@@ -577,7 +583,6 @@ static void dial_key9_up(void)
 static void dial_key_star_up(void)
 {
 	dial_input_sub_number();
-	dial_input_number_display();
 }
 
 static struct ak_timeval dial_key_press_start_time; // 按键按下起始时间
