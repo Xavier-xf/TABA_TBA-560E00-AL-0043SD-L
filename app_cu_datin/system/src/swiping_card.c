@@ -236,8 +236,10 @@ void swiping_card_event_detect(int card_fd_serial)
 			LOG_WHITE("string_buf : %s\n", string_buf);
 			get_room_number(string_buf);
 
-			swiping_card_sound_play();
-			card_pwd_open_door(true);
+			if (card_open_door_pulse())
+				swiping_card_sound_play();
+			else
+				warn_sound_play();
 
 			ak_get_ostime(&SwipingCard.unlock_time);
 			SwipingCard.mode = CARD_UNLOCK_MODE;
@@ -293,7 +295,7 @@ void swiping_card_event_detect(int card_fd_serial)
 		ak_get_ostime(&cur_cpu_time);
 		if (ak_diff_ms_time(&cur_cpu_time, &SwipingCard.unlock_time) >= 1000)
 		{
-			card_pwd_open_door(false);
+			/* This timeout now ends only the card reader's busy period. */
 			SwipingCard.mode = CARD_IDLE_MODE;
 		}
 		break;

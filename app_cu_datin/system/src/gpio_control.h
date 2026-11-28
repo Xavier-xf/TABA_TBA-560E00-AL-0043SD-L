@@ -34,7 +34,9 @@ extern bool volume_gpio_control(char volume);
 extern bool mic_mute_gpio_control(bool status);
 
 extern int get_camera_power_state(void);
-bool card_pwd_open_door(bool status);
+/* Timed requests release themselves, even if the caller leaves its UI/card state. */
+bool password_open_door_pulse(void);
+bool card_open_door_pulse(void);
 
 
 

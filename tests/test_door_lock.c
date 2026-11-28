@@ -1,0 +1,336 @@
+/* Host-only boundary fakes. Exercise production password, card and lock code. */
+#include <assert.h>
+#include <errno.h>
+#include <limits.h>
+#include <semaphore.h>
+#include <stdio.h>
+#include <string.h>
+#include "gpio_api.h"
+#include "gpio_control.h"
+#include "layout_base.h"
+#include "leo_audio_play.h"
+#include "uart.h"
+
+static unsigned long now_ms = 10000;
+
+/* Run the real worker on a host pthread. Only one side of the semaphore handoff
+ * runs at a time. Its actual condvar deadline (not a test-side pulse model)
+ * determines when it next runs. Signals wake it earlier; no real-time sleeps. */
+static sem_t resume, parked;
+static void *(*worker)(void *);
+static void *worker_arg;
+static pthread_cond_t *waiting_on;
+static unsigned long wake_ms;
+static bool notified, fail_create, fail_clock, fail_condclock;
+
+static void *start_worker(void *unused)
+{
+    assert(sem_wait(&resume) == 0);
+    return worker(worker_arg);
+}
+int __real_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+int __wrap_pthread_create(pthread_t *id, const pthread_attr_t *attr, void *(*fn)(void *), void *arg)
+{
+    if (fail_create) return EAGAIN;
+    assert(!worker);
+    worker = fn;
+    worker_arg = arg;
+    return __real_pthread_create(id, attr, start_worker, NULL);
+}
+int __wrap_clock_gettime(clockid_t clock, struct timespec *t)
+{
+    assert(clock == CLOCK_MONOTONIC);
+    if (fail_clock) { errno = EIO; return -1; }
+    *t = (struct timespec){now_ms / 1000, now_ms % 1000 * 1000000L};
+    return 0;
+}
+int __real_pthread_condattr_setclock(pthread_condattr_t *, clockid_t);
+int __wrap_pthread_condattr_setclock(pthread_condattr_t *a, clockid_t clock)
+{
+    assert(clock == CLOCK_MONOTONIC);
+    return fail_condclock ? EINVAL : __real_pthread_condattr_setclock(a, clock);
+}
+static unsigned long ms_ceil(const struct timespec *ts)
+{
+    assert(ts->tv_nsec >= 0 && ts->tv_nsec < 1000000000L);
+    return ts->tv_sec * 1000UL + (ts->tv_nsec + 999999L) / 1000000L;
+}
+static void park_until(pthread_cond_t *c, unsigned long deadline_ms)
+{
+    wake_ms = deadline_ms;
+    waiting_on = c;
+    notified = false;
+    assert(sem_post(&parked) == 0 && sem_wait(&resume) == 0);
+    waiting_on = NULL;
+}
+int __wrap_nanosleep(const struct timespec *req, struct timespec *rem)
+{
+    park_until(NULL, now_ms + ms_ceil(req));  /* Worker backs off after a failed LOW. */
+    return 0;
+}
+static int wait_until(pthread_cond_t *c, pthread_mutex_t *m, unsigned long deadline_ms)
+{
+    assert(pthread_mutex_unlock(m) == 0);
+    park_until(c, deadline_ms);
+    assert(pthread_mutex_lock(m) == 0);
+    return notified ? 0 : ETIMEDOUT;
+}
+int __wrap_pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m)
+{
+    return wait_until(c, m, ULONG_MAX);
+}
+int __wrap_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *ts)
+{
+    return wait_until(c, m, ms_ceil(ts));
+}
+int __wrap_pthread_cond_signal(pthread_cond_t *c)
+{
+    if (c == waiting_on) notified = true;
+    return 0;
+}
+int __wrap_pthread_cond_broadcast(pthread_cond_t *c) { return __wrap_pthread_cond_signal(c); }
+
+static void advance(unsigned long ms)
+{
+    unsigned long target = now_ms + ms;
+    while (worker && (notified || wake_ms <= target)) {
+        if (!notified && now_ms < wake_ms) now_ms = wake_ms;
+        assert(sem_post(&resume) == 0 && sem_wait(&parked) == 0);
+    }
+    now_ms = target;
+}
+
+static GPIO_LEVEL lock_level = GPIO_LEVEL_LOW;
+static unsigned int highs, lows, fail_lows;
+
+bool gpio_set(const int pin, GPIO_LEVEL level)
+{
+    assert(level == GPIO_LEVEL_LOW || level == GPIO_LEVEL_HIGH);
+    if (pin == IO_CAMERA_POWER_CTRL) return true;
+    assert(pin == IO_LOCK_CTRL);
+    if (level == GPIO_LEVEL_HIGH) {
+        ++highs;
+    } else {
+        ++lows;
+        if (fail_lows) {
+            --fail_lows;
+            return false;  /* Pin stays energized until a write succeeds. */
+        }
+    }
+    lock_level = level;
+    return true;
+}
+
+unsigned long long os_get_ms(void) { return now_ms; }
+void ak_get_ostime(struct ak_timeval *t)
+{
+    *t = (struct ak_timeval){now_ms / 1000, now_ms % 1000 * 1000};
+}
+long ak_diff_ms_time(const struct ak_timeval *a, const struct ak_timeval *b)
+{
+    return ((long)a->sec - (long)b->sec) * 1000 + ((long)a->usec - (long)b->usec) / 1000;
+}
+
+static void (*keys[KEY_INDEX_TOTAL][KEY_STATE_TOTAL])(void);
+bool key_touch_handle_register(KEY_INDEX k, KEY_STATE s, void (*f)(void))
+{
+    keys[k][s] = f;
+    return true;
+}
+
+static void type_digits(const char *digits)
+{
+    for (; *digits; ++digits) {
+        void (*f)(void) = keys[KEY_INDEX_0 + *digits - '0'][KEY_STATE_DOWN];
+        assert(f);
+        f();
+    }
+}
+
+/* In-memory credentials and UART. No devices, real credentials or card database. */
+char *get_string_conf(enum sys_conf index)
+{
+    return index == UNLOCK_PASSWORD ? "7 1 8 2 9 3" : "4 4 4 4 4 4";
+}
+char *get_card_id_data(int n) { return n == 1 ? "ID:212121212121212121212121" : ""; }
+static char card_byte;
+int uart_receive(int fd, char *buf, int len, int timeout)
+{
+    assert(fd == -1 && len == 12);
+    if (!card_byte) return 0;
+    memset(buf, card_byte, len);
+    card_byte = 0;
+    return len;
+}
+static void scan(char byte)
+{
+    card_byte = byte;
+    swiping_card_event_detect(-1);  /* Receive a complete synthetic card. */
+    swiping_card_event_detect(-1);  /* Validate against the production card state machine. */
+}
+
+/* Other dependencies of the linked layouts (presentation, audio, settings, navigation). */
+layout layout_dial, layout_settings;
+KEY_LONG_PRESS_GOTO_LAYOUT key_long_press_goto_layout;
+STR_CardManage CardManageClass;
+STR_UserData UserData;
+int get_int_conf(enum sys_conf i) { return 0; }
+int set_string_conf(enum sys_conf i, char *v) { assert(0 && "unexpected credential edit"); return -1; }
+bool card_manage_fill_tag_by_card_id(char *id) { return false; }
+void os_layout_goto(const layout *to) {}
+void goto_layout_standby(void) {}
+bool standby_timer_open(int ms, void (*f)(void)) { return true; }
+bool standby_timer_reset(void) { return true; }
+void taba_btn_display(void) {}
+void swiping_card_sound_play(void) {}
+void warn_sound_play(void) {}
+enum language language_get(void) { return language_english; }
+void *font_str(STRING_ID id) { return "test"; }
+bool icon_init(icon *i, const position *p, const resource *r) { *i = (icon){0}; return true; }
+bool icon_display(const icon *i) { return true; }
+bool text_init(text *t, const position *p, int size) { *t = (text){0}; return true; }
+bool text_display(text *t, const char *str) { return true; }
+bool gui_erase(const position *p, unsigned int c) { return true; }
+bool draw_rect(const position *p, unsigned int c) { return true; }
+
+static void test_password(void)
+{
+    layout_password.init();
+    layout_password.enter();
+    type_digits("111111");
+    layout_password.timer();
+    assert(!highs);
+    layout_password.quit();
+    layout_password.enter();
+    type_digits("718293");
+    assert(lock_level == GPIO_LEVEL_HIGH);
+    unsigned int before = lows;
+    layout_password.quit();  /* Leave before even the first welcome redraw. */
+    advance(899);
+    assert(lows == before && lock_level == GPIO_LEVEL_HIGH);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+
+    before = highs;
+    layout_password.enter();
+    for (int i = 0; i < 35; ++i) layout_password.timer();
+    assert(highs == before && lock_level == GPIO_LEVEL_LOW);  /* No stale authorization. */
+    type_digits("718293");
+    layout_password.timer();  /* Leave during welcome this time. */
+    layout_password.quit();
+    assert(lock_level == GPIO_LEVEL_HIGH);
+    advance(900);
+    assert(lock_level == GPIO_LEVEL_LOW);
+    before = highs;
+    layout_password.enter();
+    layout_password.timer();
+    assert(highs == before);
+}
+
+static void test_card(void)
+{
+    scan('?');  /* Not enrolled. */
+    advance(300);
+    swiping_card_event_detect(-1);
+    assert(!highs);
+    scan('!');  /* Enrolled. Stop polling UART immediately after authorization. */
+    assert(lock_level == GPIO_LEVEL_HIGH);
+    unsigned int before = lows;
+    advance(999);
+    assert(lows == before && lock_level == GPIO_LEVEL_HIGH);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+}
+
+static void test_overlap(void)
+{
+    camera_power_gpio_control(false);
+    assert(!intercom_open_door(true) && !highs);
+    assert(card_open_door_pulse());
+    unsigned int before = lows;
+    advance(20);
+    assert(password_open_door_pulse());  /* Shorter new pulse must not truncate the card. */
+    advance(979);
+    assert(lock_level == GPIO_LEVEL_HIGH && lows == before);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+
+    assert(camera_power_gpio_control(true));
+    assert(password_open_door_pulse());
+    before = lows;
+    advance(800);
+    assert(password_open_door_pulse());  /* Fresh authorization renews this source. */
+    advance(899);
+    assert(lock_level == GPIO_LEVEL_HIGH && lows == before);
+    assert(intercom_open_door(true));
+    advance(2000);  /* Timed authorization expires underneath the intercom hold. */
+    assert(lock_level == GPIO_LEVEL_HIGH && lows == before);
+    assert(camera_power_gpio_control(false));
+    assert(intercom_open_door(false));  /* END must still work after camera-off. */
+    assert(lock_level == GPIO_LEVEL_LOW);
+
+    assert(camera_power_gpio_control(true));
+    assert(intercom_open_door(true));
+    assert(card_open_door_pulse());
+    before = lows;
+    advance(300);
+    assert(intercom_open_door(false));  /* Ending intercom cannot clear the card. */
+    advance(699);
+    assert(lock_level == GPIO_LEVEL_HIGH && lows == before);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+}
+
+static void test_low_retry(void)
+{
+    assert(password_open_door_pulse());
+    unsigned int before = lows;
+    fail_lows = 2;
+    advance(900);
+    assert(lows > before);
+    advance(1000);  /* No more page, UART or lock calls to drive a retry. */
+    assert(lows >= before + 3 && !fail_lows && lock_level == GPIO_LEVEL_LOW);
+
+    assert(camera_power_gpio_control(true) && intercom_open_door(true));
+    fail_lows = 1;
+    intercom_open_door(false);
+    advance(1000);
+    assert(!fail_lows && lock_level == GPIO_LEVEL_LOW);
+
+    /* A pending retry is not permission to write LOW over a fresh grant. */
+    assert(card_open_door_pulse());
+    fail_lows = 1;
+    advance(1000);
+    assert(!fail_lows);
+    assert(password_open_door_pulse());
+    before = lows;
+    advance(899);
+    assert(lows == before && lock_level == GPIO_LEVEL_HIGH);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    alarm(10);  /* Diagnose a stalled worker instead of hanging the test suite. */
+    assert(sem_init(&resume, 0, 0) == 0 && sem_init(&parked, 0, 0) == 0);
+    if (!strcmp(argv[1], "password")) test_password();
+    else if (!strcmp(argv[1], "card")) test_card();
+    else if (!strcmp(argv[1], "overlap")) test_overlap();
+    else if (!strcmp(argv[1], "low-retry")) test_low_retry();
+    else {
+        fail_create = !strcmp(argv[1], "no-worker");
+        fail_condclock = !strcmp(argv[1], "no-timed-wait");
+        fail_clock = !strcmp(argv[1], "no-clock");
+        assert(fail_create || fail_clock || fail_condclock);
+        assert(!password_open_door_pulse() && !card_open_door_pulse());
+        if (!fail_clock) {
+            assert(camera_power_gpio_control(true));
+            assert(!intercom_open_door(true));
+        }
+        assert(!highs && lock_level == GPIO_LEVEL_LOW);
+    }
+    fprintf(stderr, "PASS: door lock / %s\n", argv[1]);
+    return 0;
+}

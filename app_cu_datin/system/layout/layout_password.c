@@ -6,8 +6,11 @@
 #include "leo_audio_play.h"
 
 static char password_error_count = 0;
+static char show_password_status_count = 0;
 static unsigned long long error_delay_start_time = 0;
 static bool in_delay_mode = false;
+
+static int password_record_error(void);
 
 /* ********** widget display fun start ********** */
 /*********************************************************************************************************
@@ -314,6 +317,13 @@ static void password_dialog_number_init(void)
 static void layout_password_quit(void)
 {
 	LOG_WHITE(">>> quit layout password \n\r");
+	/* The first display tick normally counts a wrong attempt. Leaving before
+	 * that tick must neither erase the attempt nor replay it on the next visit. */
+	if (!show_password_status_count && !in_delay_mode &&
+		(PasswordClass.password_status == PASSWORD_ERROR || PasswordClass.password_status == PASSWORD_OLD_ERROR))
+		password_record_error();
+	PasswordClass.password_status = PASSWORD_STATUS_NONE;
+	show_password_status_count = 0;
 	password_dialog_number_init();
 	PasswordClass.cur_focus = ENUM_PASSWORD_DIALOG_BOX1;
 	standby_timer_open(60 * 1000, goto_layout_standby);
@@ -356,6 +366,17 @@ static unsigned long get_system_time(void)
 	return os_get_ms(); // 确保这个函数返回毫秒
 }
 
+static int password_record_error(void)
+{
+	if (++password_error_count < 3)
+		return 0;
+	in_delay_mode = true;
+	error_delay_start_time = get_system_time();
+	int delay_seconds = 30 * (password_error_count - 2);
+	LOG_WHITE("Too many password errors, delay %d seconds\n", delay_seconds);
+	return delay_seconds;
+}
+
 /*********************************************************************************************************
  * 函 数 名 : update_delay_countdown
  * 功能说明 : 实时更新密码输入错误后的延迟倒计时显示
@@ -396,8 +417,6 @@ static void update_delay_countdown(void)
  *********************************************************************************************************/
 static void password_error_status_font_display(void)
 {
-	static char show_password_status_count = 0;
-
 	// 在延迟模式下，持续更新倒计时
 	if (in_delay_mode)
 	{
@@ -411,33 +430,13 @@ static void password_error_status_font_display(void)
 	{
 		if (show_password_status_count == 0)
 		{
-			if (PasswordClass.password_status == PASSWORD_ERROR)
+			if (PasswordClass.password_status == PASSWORD_ERROR || PasswordClass.password_status == PASSWORD_OLD_ERROR)
 			{
 				clear_old_password_font();
 				password_error_font_display();
-				password_error_count++;
-				if (password_error_count >= 3)
-				{
-					in_delay_mode = true;
-					error_delay_start_time = get_system_time();
-					int delay_seconds = 30 * (password_error_count - 2);
-					LOG_WHITE("Too many password errors, delay %d seconds\n", delay_seconds);
+				int delay_seconds = password_record_error();
+				if (delay_seconds)
 					display_delay_message(delay_seconds);
-				}
-			}
-			else if (PasswordClass.password_status == PASSWORD_OLD_ERROR)
-			{
-				clear_old_password_font();
-				password_error_font_display();
-				password_error_count++;
-				if (password_error_count >= 3)
-				{
-					in_delay_mode = true;
-					error_delay_start_time = get_system_time();
-					int delay_seconds = 30 * (password_error_count - 2);
-					LOG_WHITE("Too many password errors, delay %d seconds\n", delay_seconds);
-					display_delay_message(delay_seconds);
-				}
 			}
 			else if (PasswordClass.password_status == PASSWORD_SUCCESS)
 			{
@@ -449,11 +448,6 @@ static void password_error_status_font_display(void)
 			{
 				swiping_card_sound_play(); // 开门铃声 同 刷卡
 				password_wellcome_font_display();
-				LOG_WHITE("open the door \n");
-				card_pwd_open_door(true);
-				password_error_count = 0;
-				in_delay_mode = false;
-				LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			}
 			password_dialog_number_init();
 		}
@@ -462,13 +456,10 @@ static void password_error_status_font_display(void)
 		if (show_password_status_count >= 30)
 		{
 			clear_password_error_font();
-			show_password_status_count = 0;
 			int mode = PasswordClass.trigger_mode;
 			switch (mode)
 			{
 			case INPUT_UNLOCK:
-				LOG_WHITE("close the door \n");
-				card_pwd_open_door(false);
 				os_layout_goto(&layout_dial);
 				break;
 			case INPUT_NEW_UNLOCK:
@@ -498,6 +489,7 @@ static void password_error_status_font_display(void)
 				}
 				break;
 			}
+			show_password_status_count = 0;
 			PasswordClass.password_status = PASSWORD_STATUS_NONE;
 		}
 	}
@@ -655,7 +647,18 @@ static void password_input_add_number(const char *string)
 			}
 			else
 			{
-				PasswordClass.password_status = PASSWORD_WELLCOME;
+				password_error_count = 0;
+				if (password_open_door_pulse())
+				{
+					PasswordClass.password_status = PASSWORD_WELLCOME;
+				}
+				else
+				{
+					/* Valid credential, but no unlock: do not count a bad attempt or welcome. */
+					PasswordClass.password_status = PASSWORD_SUCCESS;
+					warn_sound_play();
+					LOG_WHITE("password unlock pulse failed\n");
+				}
 			}
 		}
 	}
@@ -864,7 +867,7 @@ static void password_key_star_up(void)
  *********************************************************************************************************/
 static void password_key_ring_up(void)
 {
-	if (PasswordClass.password_status == PASSWORD_SUCCESS)
+	if (PasswordClass.password_status == PASSWORD_SUCCESS || PasswordClass.password_status == PASSWORD_WELLCOME)
 		return;
 	switch (PasswordClass.trigger_mode)
 	{
