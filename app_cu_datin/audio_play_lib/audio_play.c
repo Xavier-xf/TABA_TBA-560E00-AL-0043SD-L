@@ -222,7 +222,10 @@ static bool audio_play_mp3(const audio_info* pinfo)
 
 static bool audio_play_start(void)
 {
-	audio_output_open(audio_play_info[audio_play_index].ch, audio_play_info[audio_play_index].rate,audio_play_volume-80,5);
+	if (!audio_output_open(audio_play_info[audio_play_index].ch, audio_play_info[audio_play_index].rate, audio_play_volume-80, 5))
+	{
+		return false;
+	}
 	if(audio_play_info[audio_play_index].type == AK_AUDIO_TYPE_PCM)
 	{
 		audio_play_pcm(&audio_play_info[audio_play_index]);
@@ -260,9 +263,9 @@ static void* audio_play_task(void* arg)
 		}
 
 		audio_play_state = true;
-		audio_play_start();		
+		bool started = audio_play_start();
 		audio_play_state = false;
-		if(audio_play_finish_callback != NULL)
+		if(started && audio_play_finish_callback != NULL)
 		{
 			audio_play_finish_callback();
 		}
