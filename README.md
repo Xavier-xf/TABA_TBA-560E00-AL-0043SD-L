@@ -1,131 +1,87 @@
-```markdown
-# TABA_TBA-560E00-AL-0043SD-L 大楼机系统
+# TABA TBA-560E00-AL-0043SD-L 大楼机项目交接
 
-大楼机系统包含两大部分：
+**先区分两个交付物：** `taba_datin/` 是给开发人员的整套工程；`AK37E_SDK_V1.03/upgrade/HALL_MACHINEOS` 是给大厅机的 SD 升级文件，不能当作源码备份。只编译应用可以不用运行 SDK；要从源码生成 `HALL_MACHINEOS`，必须同时有应用、配套 SDK 和 ARM 交叉工具链。楼层分支器是另一套 MCU 工程，不随大厅机升级。
 
-- **主控程序**（大厅机 / Hall Machine）
-- **分支器程序**（楼层分支器 / Floor Branch）
+## 1. 接手时先认目录
 
+| 位置（相对工程根目录） | 用途 |
+|---|---|
+| `app_cu_datin/` | 大厅机应用。`system/layout/` 是页面，`system/src/` 是按键、音频、门锁和通信等业务；`*_lib/` 是公共库源码，`lib/` 是链接用库，`system/ui/` 含 UI 资源 `rom.bin`。 |
+| `AK37E_SDK_V1.03/` | 对应板卡的 SDK。`os/` 是 U-Boot/内核，`rootfs/` 是文件系统及输入资源，`upgrade/` 制作现场升级包，`tools/` 含工具链和烧录工具。工程根目录没有 `build.sh`。 |
+| `switch/` | 楼层分支器。Keil 工程为 `KeilPrj/kevin.uvproj`；用户程序 `kevin.hex` 和 ISP 引导 `b2000_bootloader.hex` 在 `KeilPrj/OBJ/`。烧录工具、IAP 2.0K 设置见[分支器烧录步骤](switch/烧录步骤.md)。 |
+| `tests/` | 在 Linux 主机上运行的回归脚本，不需要连接门锁或板卡。下方按日期排列的是历史变更，不是当前待办。 |
 
-## 编译环境要求
+## 2. 换电脑或解压到新目录：先确认三个路径
 
-- **交叉编译工具链**：arm-anykav500-linux-uclibcgnueabi- （已知路径：/opt/arm-anykav500-linux-uclibcgnueabi/bin/）
-- **主机系统**：推荐 Ubuntu 18.04 / 20.04
-- **必须工具**：make、gcc、bash、dd、tr、mkfs.jffs2、mksquashfs 等
+1. **SDK 位置。** `app_cu_datin/autobuild.sh` 目前写死 `sdk_path="/home/xiaoxiao/workspace/taba_datin/AK37E_SDK_V1.03"`，不是自动找相邻目录，单独 `export sdk_path=...` 也会被覆盖。保留原路径可以直接用；否则，在接收方副本中把这行改为 `sdk_path="$(cd -- "$project_path/../AK37E_SDK_V1.03" && pwd -P)"`，或填写接收方 SDK 的绝对路径。**这两种做法选其一。** SDK 目录名和大小写要一致。不要让新工程继续指向机器上的另一份旧 SDK，否则编译会成功，升级包却写到了别处。
+2. **ARM 工具链。** `app_cu_datin/Makefile` 的 `CROSS`，以及 SDK 的 `os/kernel/build_kernel.sh`、`os/uboot/build_uboot.sh`，默认使用 `/opt/arm-anykav500-linux-uclibcgnueabi/bin/arm-anykav500-linux-uclibcgnueabi-`。配套安装包已在 `AK37E_SDK_V1.03/tools/arm-anykav500-linux-uclibcgnueabi_V1.0.05.tar.bz2`，不需要从网上猜版本。新 Linux 主机可在确认 `/opt` 没有同名安装后将其解压到 `/opt`。不要覆盖其他项目的工具链；若另装到别处，按构建范围调整上述变量，仅改 `PATH` 不够。
+3. **头文件、库与旧构建目录。** 应用 Makefile 的 `INCS`/`LIBS` 还列有 `/opt/lobby/.../sysroot/usr/{include,lib}`。当前构建机没有这两个目录也能成功，依靠工具链自身的 sysroot 和应用随附的库。若新机找不到头文件或链接库，先用下面的命令核实 sysroot，勿混用主机或其他 ARM ABI 的库。若要重编内核，SDK 自带的 `os/kbd/source` 链接和 `os/kbd/Makefile` 可能仍指向原机器；先备份预编译产物，再用新路径重新生成内核构建目录，不要把原机器的生成路径当作源码路径。
 
-## 内核 / 系统编译与打包流程
-
-项目提供一键式编译脚本 `build.sh`，支持模块化与全量编译。
-
-### 使用方式
-
-```bash
-# 显示帮助
-./build.sh
-
-# 全量编译 + 打包（最常用）
-./build.sh -a
-
-# 单独编译某部分（调试时常用）
-./build.sh -u        # 只编译 uboot
-./build.sh -k        # 只编译 kernel
-./build.sh -e        # 只制作 env 分区表
-./build.sh -r        # 构建 rootfs 并制作升级包
-./build.sh -cp       # 拷贝生成的升级文件到 burntool 目录
-```
-
-### 详细步骤说明（-a 选项执行的完整流程）
-
-1. **编译 U-Boot**  
-   → 生成 `os/ubd/u-boot.bin`
-
-2. **编译 Linux Kernel**  
-   → 生成 `os/kbd/arch/arm/boot/uImage`  
-   → 生成设备树 `EVB_CBDR_AK3760E_V1.0.1.dtb`
-
-3. **制作环境变量分区（env）**  
-   → 生成 `tools/envtool/env_ak3760e_nor.img`
-
-4. **构建根文件系统 & 制作升级镜像**  
-   - 制作 squashfs 只读分区：root.sqsh4、usr.sqsh4、app.sqsh4  
-   - 制作 jffs2 可写分区：config.jffs2、data.jffs2、tuya.jffs2  
-   - 整合所有文件 + uboot + kernel + env + logo  
-   → 最终生成升级文件：`upgrade/HALL_MACHINEOS`
-
-5. **拷贝到烧录工具目录**  
-   → `tools/burntool/platform/`
-
-## 应用层（大厅机程序）编译
-
-应用层代码位于 `app_cu_datin/` 目录，使用独立的编译脚本。
+以下命令均从**解压后的工程根目录**执行（`()` 内切换目录不影响下一条）：
 
 ```bash
-cd app_cu_datin
-
-# 常用命令
-./autobuild.sh -all       # 全量编译
-./autobuild.sh -all-sdk   # 编译 + 自动拷贝到 SDK 目录并触发 SDK 打包
-./autobuild.sh -lib       # 只编译库文件
-./autobuild.sh -cp        # 只拷贝生成的文件
-./autobuild.sh -sdk       # 只拷贝到 SDK 并运行 SDK 的打包脚本
-./autobuild.sh -bk        # 备份当前版本代码（会自动读取版本号）
+grep -n '^sdk_path=' app_cu_datin/autobuild.sh
+test -x AK37E_SDK_V1.03/build.sh && test -s app_cu_datin/system/ui/rom.bin
+cc_arm=/opt/arm-anykav500-linux-uclibcgnueabi/bin/arm-anykav500-linux-uclibcgnueabi-gcc
+"$cc_arm" -dumpversion       # 参考构建机：4.9.4
+"$cc_arm" -print-sysroot
 ```
 
-**最推荐的开发/测试流程**：
+建议用 x86-64 Linux 本地文件系统构建（保留可执行位和符号链接）。需要 Bash、make、本机 C 编译器、tar/bzip2、GNU 基础工具；回归脚本还用到 `rg`（ripgrep）。SDK 调用随附的 `upgrade/mkfs.jffs2`（32 位 x86）和 `upgrade/mksquashfs`（64 位 x86）。如果文件明明存在却报 `No such file or directory`，检查执行权限、ELF 加载器及 32 位运行库。内核等完整 SDK 的额外依赖见[厂商入门说明](AK37E_SDK_V1.03/QuickStartGuide.md)。
+
+## 3. 编译：按需要选入口
+
+| 目的 | 从工程根目录运行 | 结果 / 注意 |
+|---|---|---|
+| 只编大厅机应用 | `(cd app_cu_datin && make)` | 生成 `ANYKA37E.BIN` 与 `ANYKA37EOS`，不生成 SD 升级包。使用应用随附的头文件和库，仍需要交叉工具链。 |
+| 改了 `*_lib/` 公共库 | `(cd app_cu_datin && make lib && ./autobuild.sh -all-sdk)` | 先重建 `lib/leo/libleo_37e.a`，再链接应用、送 SDK 打包；只跑 `-all-sdk` 不会替你重建该库。 |
+| **日常：改应用，出 SD 升级包** | **`(cd app_cu_datin && ./autobuild.sh -all-sdk)`** | 编译 → 复制 `ANYKA37E.BIN` 和 `system/ui/rom.bin` 到 SDK 的 `rootfs/resource/app/app/` → 在 SDK 内执行 `./build.sh -r`。可用 `BUILD_JOBS=8` 限制应用编译并行数。 |
+| 已有最新应用，只重新打包 | `(cd app_cu_datin && ./autobuild.sh -sdk)` | 跳过编译，使用现有 BIN/ROM；不能用来验证刚改的源码。 |
+| 改了 SDK | `(cd AK37E_SDK_V1.03 && ./build.sh -r)` | `-r` 重建文件系统并组包，不重编应用。其他目标：`-u` U-Boot、`-k` 内核、`-e` env、`-a` 全套 SDK、`-cp` 用 `upgrade/platform/` 替换 `tools/burntool/platform/`。 |
+
+**应用升级时的分区选择：** SDK 会逐项询问 `y/n`。本次交接包只有 `app.sqsh4` 选 `y`，其余全选 `n`；不要顺手选 `config`、`data` 或引导分区。脚本即使只打 APP，也会重建 `upgrade/platform/`、刷新 env 和其他中间镜像。`git status` 出现这些产物不代表它们已进入升级包。不要用 `git add -A` 把它们混进源码提交；每次重新打包也会覆盖同名 `HALL_MACHINEOS`，请先保留待交付的原包。
+
+## 4. 交付包、回归和上机
+
+**本次参考包**：`AK37E_SDK_V1.03/upgrade/HALL_MACHINEOS`（无扩展名），包头版本 `20261202095050`，仅 `app.sqsh4`，SHA-256 为 `d245aa027f0f2461ebaecb5cab2e3e334aa99071ccfd887235272e1de35fa534`。此哈希用于核对交给对方的**原文件**；重新打包会产生新时间戳和哈希，不要求新旧包字节相同。
 
 ```bash
-cd app_cu_datin
-./autobuild.sh -all-sdk
+# 在根目录做主机回归；使用本机 cc，而不是 ARM 编译器
+( set -e; for t in tests/test_*.sh; do CC=cc bash "$t"; done )
+# 查看包头、分区与校验值；不要仅凭文件名判断是否为最新版本
+pkg=AK37E_SDK_V1.03/upgrade/HALL_MACHINEOS
+LC_ALL=C strings -n 4 "$pkg" | grep -E '^#(<upgrade_bin_version=| File Parttion:)'
+sha256sum "$pkg"
 ```
 
-该命令会：
+当前参考包已通过应用编译和打包、9 项主机回归；从包内程序提取的 16 项键码与临时修改前的 `4a42d1d6c` 一致。**这些不是实机验收。** 在匹配的大厅机测试板上，将 `HALL_MACHINEOS` 放 SD 卡根目录，按设备原有流程进入 U-Boot 执行 `sd_upgrade`；等待进度完成并重启，全程保持供电。分支器不使用此文件。
 
-1. 编译应用
-2. 拷贝 `ANYKA37E.BIN` 和 `system/ui/rom.bin` 到 SDK 目录
-3. 自动调用 SDK 的 `build.sh -r` 重新打包升级镜像
+## 5. 未完成／需接手人确认
 
-## 分支器（楼层分支器）烧录流程
+| 状态 | 验收动作与通过条件 |
+|---|---|
+| **待上机：正式面板键位** | 11 月 28 日的临时面板映射已撤回。以实际丝印验收：菜单 ↑/↓ 各移动一项，管理员键呼叫管理员，输入测试房号后铃键呼叫对应住户。四个逻辑键的扫描码依次为 `07 06 00 01`；`00` 是有效键码。记录面板批次，不能用临时面板的验证结果代替。 |
+| **待台架：门锁实际脉宽** | 密码和刷卡复位已与页面、读卡轮询解耦，主机模拟已过。用隔离台架和模拟负载测锁控输出：正确密码约 0.9 秒，欢迎页立即退出仍准时释放，再进页面不重触发；已登记卡约 1.0 秒，无效凭据不动作。对讲开锁按原开始/结束指令，重叠时不被另一来源提前关闭。未测得实机波形前不要标记已验收。 |
+| **观察项：首页连续短按 X** | 四位边界修复保留；`12345` 显示 `1234`，短按 X 松手后为 `123`，再按 `5` 为 `1235`。连续退格性能实验因手感无明显改善已撤回，不是交付功能。若仍明显迟滞，记录面板、包版本、按键次数及屏幕录像，再决定是否优化。顺便复查按键音一次、长按 X 仍进密码页。 |
+| **待接收方：新机复建与联调** | 在另一目录解压后完成路径检查、9 项主机回归和一次 `-all-sdk`；核对新包只含预期分区。随后与匹配的室内机、分支器验证呼叫、对讲、读写测试房号及刷卡。记录板卡/分支器版本、包头版本、哈希和测试结果。另见 `switch/大楼机系统 压力测试表26.01.05.xlsx`。 |
 
-1. 打开烧录软件  
-   路径：`楼层分支器/笙泉单片机烧录软件/Database Installer/IcpProgrammer.exe`
+## 6. 手动打包整套工程
 
-2. 载入用户程序  
-   ```
-   载入文件 → AP → 分支器D32\KeilPrj\OBJ\kevin.hex
-   ```
+交付压缩包可以命名为 `taba_batin`，仓库实际目录是 **`taba_datin`**。保留 `app_cu_datin/` 与 `AK37E_SDK_V1.03/` 同级，同时带上 `switch/`、`tests/`、文档、UI 资源、预编译库、SDK 工具链压缩包和已核验的升级包。不要用 `autobuild.sh -bk` 做整项目交接：它只备份应用，不含旁边的 SDK 和分支器。
 
-3. 插入 ISP 引导代码  
-   ```
-   插入ISP代码 → 用户自定义的ISP代码 → 分支器D32\KeilPrj\OBJ\b2000_bootloader.hex
-   ```
+先确认交接源码已提交，记录 `git rev-parse --short HEAD`。在工程**上一级目录**操作；以下示例打包当前磁盘文件（包含当前参考固件，不依赖固件已提交），只交付给有对应 SDK 授权的接收人。先检查 SDK 的配置/数据分区、镜像和本地文件是否含现场住户、卡、凭据或个人配置，不交付未经审核的数据。使用 Linux `tar` 保留权限和链接，不用 `-h` 展开链接，也不要在工程目录内生成压缩包。
 
-4. IAP 存储区域设置为 **2.0K**
+```bash
+tar --exclude=.git --exclude=.claude --exclude=.codex --exclude=.agents \
+    -czf taba_batin-handoff.tar.gz taba_datin/
+sha256sum taba_batin-handoff.tar.gz > taba_batin-handoff.tar.gz.sha256
+```
 
-5. 烧录器设置  
-   - 将烧录器连接电脑 → 点击【设置脱机模式】
-   - 烧录器连接目标板 → 按下烧录器上的烧录按钮
-   - 提示灯闪烁 → 等待烧录完成（灯停止闪烁）
-
-## 升级方式（大厅机）
-
-1. 将生成的升级文件 `HALL_MACHINEOS` 拷贝到 SD 卡根目录
-2. 设备上电进入 **U-Boot 命令行**
-3. 执行命令：
-
-   ```
-   sd_upgrade
-   ```
-
-4. 等待 LCD 显示进度条完成，设备自动重启
+将压缩包、校验文件及交接提交号一并给接收方。接收方先 `sha256sum -c taba_batin-handoff.tar.gz.sha256`，在空目录解压，再按第 2 节配置路径。若只提交了源码而没有提交构建产物，**不能用 `git archive HEAD` 代替以上步骤来取得当前固件**；应另附核过哈希的升级文件。
 
 ---
 
-**注意事项**
-
-- 交叉编译工具链路径必须正确，否则编译会失败
-- 升级包文件名必须为 `HALL_MACHINEOS`（无后缀）
-- 分支器烧录请务必确认 IAP 区域为 **2.0K**
-- 建议每次重要改动后使用 `./autobuild.sh -bk` 备份代码
+# 历史变更记录
 
 
 ## 2026-06-09（Output 房号设置页错误后按键和 X 删除行为修正）
