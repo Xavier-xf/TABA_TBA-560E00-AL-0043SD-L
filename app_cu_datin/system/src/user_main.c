@@ -12,7 +12,31 @@
 #include "gpio_api.h"
 #include "uart.h"
 #include "watchdog.h"
+#include "key_diag.h"
 
+
+#if KEY_DIAG
+const char *key_diag_page(const layout *page)
+{
+#define PAGE(name) if (page == &layout_##name) return #name
+	PAGE(logo);
+	PAGE(dial);
+	PAGE(standby);
+	PAGE(password);
+	PAGE(settings);
+	PAGE(system_set);
+	PAGE(time_set);
+	PAGE(OutPUT);
+	PAGE(home_id_set);
+	PAGE(card_manage);
+	PAGE(card_number);
+	PAGE(swiping_card);
+	PAGE(calling);
+	PAGE(info);
+#undef PAGE
+	return "unknown";
+}
+#endif
 
 static void button_down_pro_func(void)
 {
@@ -20,6 +44,12 @@ static void button_down_pro_func(void)
 	{
 		touch_sound_play();
 	}
+#if KEY_DIAG
+	else if (whichAway == CONNECTED)
+		KD_INC(KD_MUTED_CALL);
+	else
+		KD_INC(KD_MUTED_CARD);
+#endif
 	standby_timer_reset();
 }
 
@@ -90,6 +120,9 @@ static void system_init(void)
 	resource font_resource = resource_get(ROM_R_FONT_BYEKAN_TTF);
 	ui_init(&screen, &font_resource, button_down_pro_func, 100, 100, 0, false);
 	media_file_list_init();
+#if KEY_DIAG
+	key_diag_start(RING_TOUCH_TONE);
+#endif
 	leo_audio_play_init();
 	os_evnet_init();
 	iic_touch_key_init();		// 按键板

@@ -1,4 +1,5 @@
 #include "ui_api.h"
+#include "key_diag.h"
 
 extern void(*button_down_proc_callback)(void);
 
@@ -75,13 +76,21 @@ bool key_touch_event_handle(int key_index,int key_state)
 	{
 		if(button_down_proc_callback != NULL)
 		{
+			KD_BEGIN(global_us);
 			button_down_proc_callback();
+#if KEY_DIAG
+			key_diag_callback(KD_GLOBAL_US, global_us);
+#endif
 		}
 	}
 	//standby_timer_reset();
 	if(touch_key_proc[key_index][key_state] != NULL)
 	{
+		KD_BEGIN(page_us);
 		touch_key_proc[key_index][key_state]();
+#if KEY_DIAG
+		key_diag_callback(KD_PAGE_US, page_us);
+#endif
 	}
 	return true;
 }

@@ -1,4 +1,5 @@
 #include "os_sys_api.h"
+#include "key_diag.h"
 #include "layout_base.h"
 #include "ui_api.h"
 #include "rom.h"
@@ -148,9 +149,9 @@ static void layout_OutPUT_init(void)
 
 static void layout_OutPUT_enter(void)
 {
-    OutPUTClass.widget_show.icon();
-    OutPUTClass.widget_show.font(); // 显示文字
-    OutPUTClass.widget_show.focus();
+    KD_STAGE(KD_ICON, OutPUTClass.widget_show.icon());
+    KD_STAGE(KD_FONT, OutPUTClass.widget_show.font());
+    KD_STAGE(KD_WIDGET, OutPUTClass.widget_show.focus());
     OutPUTClass.key_register(); // 注册按键
 }
 
@@ -274,7 +275,6 @@ static int cal_culate_brancher_id(void)
                       OutPUTClass.auth_info.brancher_seq[1] * 10 +
                       OutPUTClass.auth_info.brancher_seq[2] * 1;
 
-    LOG_WHITE("输入的brancher_id数  %d\n", brancher_id);
     return brancher_id;
 }
 static bool validity_check_brancher_id(void)
@@ -283,7 +283,6 @@ static bool validity_check_brancher_id(void)
     brancher_seq = cal_culate_brancher_id();
 
     /* 这里的 home id 同时又是输入的数字 */
-    LOG_WHITE("pk的brancher_seq数  %d\n", brancher_seq);
 
     if (brancher_seq >= 0 && brancher_seq < 128)
     {
@@ -306,7 +305,6 @@ static int cal_culate_admin_id(void)
                    OutPUTClass.auth_info.admin_id[2] * 10 +
                    OutPUTClass.auth_info.admin_id[3];
 
-    LOG_WHITE("输入的admin_id数  %d\n", admin_id);
     return admin_id;
 }
 
@@ -316,7 +314,6 @@ static bool validity_check_unit_admin(void)
     admin_id = cal_culate_admin_id();
 
     /* 这里的 home id 同时又是输入的数字 */
-    LOG_WHITE("pk的admin_id数  %d\n", admin_id);
 
     if (admin_id > 0 && admin_id < USER_CARD_TOTAL / 10)
     {

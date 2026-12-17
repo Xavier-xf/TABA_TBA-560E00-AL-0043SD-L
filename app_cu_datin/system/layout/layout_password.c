@@ -4,6 +4,7 @@
 #include "string.h"
 #include "gpio_control.h"
 #include "leo_audio_play.h"
+#include "key_diag.h"
 
 static char password_error_count = 0;
 static char show_password_status_count = 0;
@@ -285,11 +286,15 @@ static void layout_password_init(void)
  *********************************************************************************************************/
 static void layout_password_enter(void)
 {
+#if KEY_DIAG
+	key_diag_password_enter(PasswordClass.trigger_mode == INPUT_UNLOCK ? "UNLOCK" :
+	                        PasswordClass.trigger_mode == INPUT_SETTING ? "SETTING" : "EDIT");
+#endif
 	LOG_WHITE(">>> enter layout password \n\r");
 
-	PasswordClass.widget_show.icon();		// 显示图标
-	PasswordClass.widget_show.font();		// 显示文字
-	PasswordClass.widget_show.dialog_box(); // 显示对话框
+	KD_STAGE(KD_ICON, PasswordClass.widget_show.icon());
+	KD_STAGE(KD_FONT, PasswordClass.widget_show.font());
+	KD_STAGE(KD_WIDGET, PasswordClass.widget_show.dialog_box());
 	PasswordClass.key_register();			// 注册按键
 	standby_timer_open(15 * 1000, goto_layout_standby);
 }
@@ -569,9 +574,6 @@ static bool check_password(void)
 		LOG_WHITE("In password delay mode, verification disabled\n");
 		return false;
 	}
-	printf("===>>>input   password = %s\n\r", PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-	printf("===>>>unlock  password = %s\n\r", get_string_conf(UNLOCK_PASSWORD));
-	printf("===>>>setting password = %s\n\r", get_string_conf(SET_PASSWORD));
 
 	switch (PasswordClass.trigger_mode)
 	{
@@ -818,19 +820,15 @@ static void password_key9_up(void)
 /******************key end******************/
 
 /*********************************************************************************************************
- * 函 数 名 : password_key_star_up
+ * 函 数 名 : password_key_star_down
  * 功能说明 : 星号键(*)的按键回调函数
  * 形    参 : 无
  * 返 回 值 : 无
  * 备    注 : 输入框为空时返回上级布局，非空时删除最后一位密码
  *********************************************************************************************************/
-static void password_key_star_up(void)
+static void password_key_star_down(void)
 {
-	if (key_long_press_goto_layout == DIAL_STAR_LONG_PRESS)
-	{
-		key_long_press_goto_layout = NONE_LONG_PRESS;
-		return;
-	}
+	/* Only new DOWN events reach this handler. Releasing the entry key is harmless. */
 	if (PasswordClass.trigger_mode == INPUT_UNLOCK || PasswordClass.trigger_mode == INPUT_SETTING)
 	{
 
@@ -1014,7 +1012,7 @@ static void password_key_register(void)
 	key_touch_handle_register(KEY_INDEX_8, KEY_STATE_DOWN, password_key8_up);
 	key_touch_handle_register(KEY_INDEX_9, KEY_STATE_DOWN, password_key9_up);
 	//	key_touch_handle_register(KEY_INDEX_UP,    KEY_STATE_DOWN,   password_key_up_up);
-	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, password_key_star_up);
+	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, password_key_star_down);
 	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_DOWN, password_key_ring_up);
 }
 

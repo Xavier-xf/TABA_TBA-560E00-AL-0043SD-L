@@ -1,4 +1,5 @@
 #include "os_sys_api.h"
+#include "key_diag.h"
 #include "layout_base.h"
 #include "ui_api.h"
 #include "rom.h"
@@ -421,6 +422,9 @@ static void dial_input_number_display(void)
 static void dial_input_sub_number(void)
 {
 	STR_Cursor *cursor = &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor;
+#if KEY_DIAG
+	key_diag_dial_delete(cursor->index);
+#endif
 	if (cursor->index == 0)
 	{
 		return;
@@ -442,6 +446,9 @@ static void dial_input_sub_number(void)
 void dial_input_add_number(unsigned char number)
 {
 	STR_Cursor *cursor = &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor;
+#if KEY_DIAG
+	key_diag_dial_digit(cursor->index >= sizeof(DialClass.home_id));
+#endif
 	if (cursor->index >= sizeof(DialClass.home_id))
 	{
 		return;
@@ -573,30 +580,65 @@ static void dial_key9_up(void)
 	dial_input_add_number(9);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : dial_key_star_up
- * 功能说明 : 星号键(*)抬起时的回调函数
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 执行删除最后一位数字操作，并刷新输入框显示
- *********************************************************************************************************/
-static void dial_key_star_up(void)
+/* Each shortcut needs a matching DOWN on this page, even after a page change. */
+struct dial_hold {
+	struct ak_timeval start;
+	bool active;
+#if KEY_DIAG
+	bool long_seen;
+#endif
+};
+static struct dial_hold star_hold, pound_hold;
+
+static void dial_hold_begin(struct dial_hold *hold)
 {
-	dial_input_sub_number();
+	star_hold.active = pound_hold.active = false;
+	*hold = (struct dial_hold){ .active = true };
+	ak_get_ostime(&hold->start);
+#if KEY_DIAG
+	key_diag_dial_hold(hold == &star_hold ? "X" : "OK", "DOWN", 0);
+#endif
 }
 
-static struct ak_timeval dial_key_press_start_time; // 按键按下起始时间
+static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode)
+{
+	if (!hold->active) return;
+	struct ak_timeval now;
+	ak_get_ostime(&now);
+	long elapsed = ak_diff_ms_time(&now, &hold->start);
+#if KEY_DIAG
+	const char *name = hold == &star_hold ? "X" : "OK";
+	if (!hold->long_seen) {
+		hold->long_seen = true;
+		key_diag_dial_hold(name, "LONG_START", elapsed);
+	}
+#endif
+	if (elapsed < LONG_PRESS_TIME) return;
+	hold->active = false;
+#if KEY_DIAG
+	key_diag_dial_hold(name, "LONG_TRIGGER", elapsed);
+#endif
+	PasswordClass.trigger_mode = mode;
+	os_layout_goto(&layout_password);
+}
 
 /*********************************************************************************************************
  * 函 数 名 : dial_key_star_down
  * 功能说明 : 星号键(*)按下时的回调函数
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 记录按键按下的起始时间，用于长按判断
+ * 备    注 : 按下立即删除一位，长按仍按原阈值进入密码页
  *********************************************************************************************************/
 static void dial_key_star_down(void)
 {
-	ak_get_ostime(&dial_key_press_start_time);
+	dial_hold_begin(&star_hold);
+	dial_input_sub_number();
+}
+
+static void dial_key_star_up(void)
+{
+	star_hold.active = false;
+	KD_INC(KD_X_UP);
 }
 
 /*********************************************************************************************************
@@ -608,14 +650,7 @@ static void dial_key_star_down(void)
  *********************************************************************************************************/
 static void dial_key_star_long(void)
 {
-	struct ak_timeval cur_cpu_time;
-	ak_get_ostime(&cur_cpu_time);
-	if (ak_diff_ms_time(&cur_cpu_time, &dial_key_press_start_time) >= LONG_PRESS_TIME)
-	{ /* befor 3000 */
-		key_long_press_goto_layout = DIAL_STAR_LONG_PRESS;
-		PasswordClass.trigger_mode = INPUT_UNLOCK;
-		os_layout_goto(&layout_password);
-	}
+	dial_hold_check(&star_hold, INPUT_UNLOCK);
 }
 
 /*********************************************************************************************************
@@ -627,7 +662,12 @@ static void dial_key_star_long(void)
  *********************************************************************************************************/
 static void dial_key_pound_down(void)
 {
-	ak_get_ostime(&dial_key_press_start_time);
+	dial_hold_begin(&pound_hold);
+}
+
+static void dial_key_pound_up(void)
+{
+	pound_hold.active = false;
 }
 
 /*********************************************************************************************************
@@ -639,13 +679,7 @@ static void dial_key_pound_down(void)
  *********************************************************************************************************/
 static void dial_key_pound_long(void)
 {
-	struct ak_timeval cur_cpu_time;
-	ak_get_ostime(&cur_cpu_time);
-	if (ak_diff_ms_time(&cur_cpu_time, &dial_key_press_start_time) >= LONG_PRESS_TIME)
-	{
-		PasswordClass.trigger_mode = INPUT_SETTING;
-		os_layout_goto(&layout_password);
-	}
+	dial_hold_check(&pound_hold, INPUT_SETTING);
 }
 
 /*********************************************************************************************************
@@ -738,10 +772,11 @@ static void dial_key_register(void)
 	key_touch_handle_register(KEY_INDEX_8, KEY_STATE_DOWN, dial_key8_up);
 	key_touch_handle_register(KEY_INDEX_9, KEY_STATE_DOWN, dial_key9_up);
 
-	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_UP, dial_key_star_up);			// [x]
+	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_UP, dial_key_star_up);
 	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, dial_key_star_down);		// [x]
 	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_LONG_DOWN, dial_key_star_long); // [x]
 
+	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_UP, dial_key_pound_up);
 	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_DOWN, dial_key_pound_down);	  // [OK]
 	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_LONG_DOWN, dial_key_pound_long); // [OK]
 
@@ -771,12 +806,15 @@ static void layout_dial_init(void)
  *********************************************************************************************************/
 static void layout_dial_enter(void)
 {
+#if KEY_DIAG
+	key_diag_dial_active(true);
+#endif
 	LOG_WHITE(">>> enter layout dial \n\r");
 	LOG_BLUE("language is %d \n", language_get());
 
-	DialClass.widget_show.icon();
-	DialClass.widget_show.dialog_box();
-	DialClass.widget_show.font();
+	KD_STAGE(KD_ICON, DialClass.widget_show.icon());
+	KD_STAGE(KD_WIDGET, DialClass.widget_show.dialog_box());
+	KD_STAGE(KD_FONT, DialClass.widget_show.font());
 	DialClass.key_register();
 
 	standby_timer_open(60000, goto_layout_standby);
@@ -791,8 +829,12 @@ static void layout_dial_enter(void)
  *********************************************************************************************************/
 static void layout_dial_quit(void)
 {
+	star_hold.active = pound_hold.active = false;
 	LOG_WHITE(">>> quit layout dial \n\r");
-	// key_num_flag = false;
+#if KEY_DIAG
+	key_diag_dial_active(false);
+	key_diag_dial_reset();
+#endif
 	DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index = 0;
 	memset(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1, 0, 10);
 }

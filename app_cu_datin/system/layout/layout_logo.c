@@ -45,26 +45,6 @@ static void gpio_init(void)
 	mic_mute_gpio_control(false);
 }
 
-void printf_user_data(void)
-{
-	printf("===============================\n\r");
-	printf("home id index = %d\n\r", get_int_conf(SET_HOME_ID_INDEX));
-
-	/* 因该是遍历home id */
-	for (int i = 0; i < get_int_conf(SET_HOME_ID_INDEX); i++)
-	{
-		printf("user home id[%d] = %d\n\r", i, UserData.home_id[i]);
-	}
-
-	printf("unit number index = %d\n\r", get_int_conf(UNIT_NUMBER_INDEX));
-	/*  应该是遍历unit */
-	for (int i = 0; i < get_int_conf(UNIT_NUMBER_INDEX); i++)
-	{
-		printf("user unit number[%d] = %d\n\r", i, UserData.unit_number[i]);
-	}
-	printf("===============================\n\r");
-}
-
 // bool key_num_flag = false;
 
 static void layout_logo_enter(void)
@@ -77,7 +57,6 @@ static void layout_logo_enter(void)
 	user_configure_init();
 	user_data_init();
 	card_id_data_init();
-	printf_user_data();
 	gpio_init();
 	layout_init();
 

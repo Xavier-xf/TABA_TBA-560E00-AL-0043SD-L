@@ -6,6 +6,7 @@
 #include "ui_api.h"
 #include "gpio_api.h"
 #include "queue.h"
+#include "key_diag.h"
 
 #define OS_SYS_VERSION "OS_SYS LIB:build:21/07/01 VER:0.0.1"
 
@@ -30,6 +31,10 @@ typedef struct
 
     unsigned int arg1;
     unsigned int arg2;
+#if KEY_DIAG
+    uint32_t posted_us, queued_us;
+    struct key_scan scan;
+#endif
 }event_t;
 
 #define EVENT_QUEUE_MAX 32
@@ -126,12 +131,21 @@ static bool os_event_set(const event_t*ev)
     ak_thread_mutex_lock(&os_mutex);
     if(os_event_total >= EVENT_QUEUE_MAX)
     {
+        if(ev->type == EVENT_TYPE_KEY) KD_INC(KD_FULL);
         ak_thread_mutex_unlock(&os_mutex);
         return false;
     }
     int index = (os_event_index + os_event_total)%EVENT_QUEUE_MAX;
     os_event_queue[index] = *ev;
     os_event_total +=1;
+#if KEY_DIAG
+    if(ev->type == EVENT_TYPE_KEY)
+    {
+        os_event_queue[index].queued_us = key_diag_us();
+        key_diag_max(KD_POST_US, os_event_queue[index].queued_us - ev->posted_us);
+        key_diag_max(KD_DEPTH, os_event_total);
+    }
+#endif
     ak_thread_mutex_unlock(&os_mutex);
     return true;
 }
@@ -157,6 +171,7 @@ static bool touch_and_key_event_release(void)
     {
         if((os_event_queue[index].type == EVENT_TYPE_TOUCH)||(os_event_queue[index].type == EVENT_TYPE_KEY))
         {
+            if(os_event_queue[index].type == EVENT_TYPE_KEY) KD_INC(KD_CLEARED);
             os_event_queue[index].type = EVENT_TYPE_NONE;
         }
     }
@@ -167,6 +182,10 @@ static bool touch_and_key_event_release(void)
 
 static void os_event_release(void)
 {
+#if KEY_DIAG
+    /* Includes invalidated and non-key slots on a page change. */
+    key_diag_add(KD_PAGE_RESET, os_event_total);
+#endif
     os_event_index = 0;
     os_event_total = 0;
    // os_event_queue[0].type = EVENT_TYPE_ENTER;
@@ -274,7 +293,16 @@ static void os_event_pross(const event_t* ev)
 		break;		
 		case EVENT_TYPE_KEY:
 			{
+#if KEY_DIAG
+				const char *phase = ev->arg2 == KEY_STATE_DOWN ? "down" :
+				                    ev->arg2 == KEY_STATE_UP ? "up" : "long";
+				key_diag_dispatch_begin(ev->posted_us, ev->queued_us, ev->scan,
+				                        key_diag_page(playout), phase);
+#endif
 				key_touch_event_handle(ev->arg1,ev->arg2);
+#if KEY_DIAG
+				key_diag_dispatched();
+#endif
 			}
 		break;
 		case EVENT_TYPE_RECORD:
@@ -395,6 +423,7 @@ unsigned long long os_get_us(void)
 
 void os_layout_goto(const layout* layout)
 {
+    KD_BEGIN(switch_begin);
     /************************
      * 此处需要销毁监听事件
      * ***********************/     
@@ -403,16 +432,19 @@ void os_layout_goto(const layout* layout)
 	key_touch_handle_destory();
 	if((playout != NULL)&&(playout->quit != NULL))
     {
-        playout->quit();
+        KD_STAGE(KD_QUIT, playout->quit());
     }
 	extern bool gui_layer_channge();
-	gui_layer_channge();
-	
+	KD_STAGE(KD_LAYER, gui_layer_channge());
+
     playout = layout;
 	if((playout != NULL)&&(playout->enter != NULL))
     {
-        playout->enter();
+        KD_STAGE(KD_ENTER, playout->enter());
     }
+#if KEY_DIAG
+    key_diag_switch(key_diag_page(playout), key_diag_us() - switch_begin);
+#endif
 }
 
 
@@ -436,6 +468,8 @@ bool touch_point_event(unsigned char state,int x,int y){
 
 bool touch_key_event(int key_index,int key_state)
 {
+	KD_BEGIN(posted_us);
+	KD_INC(key_state == KEY_STATE_DOWN ? KD_DOWN : key_state == KEY_STATE_UP ? KD_UP : KD_LONG);
 	/*************************
 	触摸按下释放前面的触摸事件
 	**************************/
@@ -446,6 +480,10 @@ bool touch_key_event(int key_index,int key_state)
 	
 	event_t event;
 	event.type = EVENT_TYPE_KEY;
+#if KEY_DIAG
+	event.posted_us = posted_us;
+	event.scan = key_diag_take_scan();
+#endif
 	event.arg1 = key_index;
 	event.arg2 = key_state;
 	os_event_set(&event);

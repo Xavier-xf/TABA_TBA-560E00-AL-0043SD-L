@@ -1,97 +1,211 @@
 #include "mad.h"
 #include "ak_thread.h"
 #include "audio_play_api.h"
-#include "string.h"
 #include "ak_mem.h"
-#include <sys/time.h>
+#include "key_diag.h"
+#include <string.h>
+#include <time.h>
 
-extern bool audio_output_open(enum ak_audio_channel_type ch,enum ak_audio_sample_rate rate,int vol,int gain);
-extern bool audio_output_write(unsigned char* data,int len);
-extern bool audio_output_close(void);
+extern bool audio_output_tone_open(enum ak_audio_channel_type ch, enum ak_audio_sample_rate rate,
+                                   int vol, int gain, struct key_trace *trace);
+extern bool audio_output_tone_write(unsigned char *data, int len, int *written);
+extern bool audio_output_tone_flush(void);
+extern void audio_output_tone_close(void);
+extern unsigned char *rom_base_addres;
 
+struct play_request {
+	int index, volume;
+	void (*start)(void);
+	void (*finish)(void);
+	struct key_trace *trace;
+#if KEY_DIAG
+	uint32_t request_us, signal_us;
+#endif
+};
+
+/* One worker owns the current request. Only the latest pending sound is useful.
+ * Never hold this lock over AO, libmad, or an application callback. */
 static ak_cond_t audio_play_cond;
-static ak_mutex_t audio_play_mutex;
+static ak_mutex_t audio_play_mutex = PTHREAD_MUTEX_INITIALIZER;
+static struct play_request pending = {.index = -1};
+static bool active, close_requested;
+static audio_info *audio_play_info;
+static int audio_play_number;
 
-static bool audio_play_ing = false;
-static int audio_play_index = -1;
-
-static audio_info* audio_play_info;
-static int audio_play_number = 0;
-
-static int audio_play_volume = 0;
-
-static void(*audio_play_start_callback)(void) = NULL;
-static void(*audio_play_finish_callback)(void) = NULL;
-
-
-static bool audio_play_state = false;
-
-extern unsigned char* rom_base_addres;
-
-static void audio_play_pcm_wait(void)
+static bool interrupted(void)
 {
-	int time_delay = 40;
-	while((audio_play_ing == true) && (time_delay--))
+	ak_thread_mutex_lock(&audio_play_mutex);
+	bool cancel = pending.index >= 0 || close_requested;
+	ak_thread_mutex_unlock(&audio_play_mutex);
+	return cancel;
+}
+
+/* A successful send can leave samples in AO. Keep the worker interruptible
+ * through the nominal tail, without waiting on the device from the UI. */
+static bool wait_for_tail(struct timespec start, long ms)
+{
+	start.tv_sec += ms / 1000;
+	start.tv_nsec += ms % 1000 * 1000000L;
+	if(start.tv_nsec >= 1000000000L)
 	{
-		ak_sleep_ms(1);
+		start.tv_sec++;
+		start.tv_nsec -= 1000000000L;
+	}
+	ak_thread_mutex_lock(&audio_play_mutex);
+	while(pending.index < 0 && !close_requested)
+	{
+		if(ak_thread_cond_timedwait(&audio_play_cond, &audio_play_mutex, &start) != 0)
+			break;
+	}
+	bool cancel = pending.index >= 0 || close_requested;
+	ak_thread_mutex_unlock(&audio_play_mutex);
+	return cancel;
+}
+
+#if KEY_DIAG
+/* Release the audio reference exactly once, including failed or superseded requests. */
+static void trace_result(struct play_request *req, const char *result, bool sent)
+{
+	key_diag_audio_done(req->trace, result, sent);
+	req->trace = NULL;
+}
+#endif
+
+/* Keep local prompts on the click's 16 kHz output. The resource rate still
+ * describes the source, including for duration calculations. */
+static bool upsample_prompt(const audio_info *info)
+{
+	return info->rate == AK_AUDIO_SAMPLE_RATE_8000 && info->ch == AUDIO_CHANNEL_MONO;
+}
+
+struct interpolator {
+	int previous;
+	bool started;
+};
+
+static void put_sample(unsigned char *out, int sample)
+{
+	out[0] = sample & 0xff;
+	out[1] = (sample >> 8) & 0xff;
+}
+
+/* Two output samples per input. Preserve the midpoint across PCM blocks
+ * and libmad callbacks. Extend the first sample for the initial half step. */
+static void upsample_mono(struct interpolator *state, unsigned char *out, int sample)
+{
+	int midpoint = state->started ? (state->previous + sample) / 2 : sample;
+	put_sample(out, midpoint);
+	put_sample(out + 2, sample);
+	state->previous = sample;
+	state->started = true;
+}
+
+static void audio_play_pcm(struct play_request *req, const audio_info *info)
+{
+	bool convert = upsample_prompt(info);
+	struct interpolator state = {0};
+	unsigned char converted[4096];
+	if(convert && (info->size & 1)) return; /* Incomplete 16-bit sample. */
+	unsigned char *data = rom_base_addres + info->addres;
+	int offset = 0;
+	struct timespec start;
+	bool timed = clock_gettime(CLOCK_MONOTONIC, &start) == 0;
+#if KEY_DIAG
+	bool tone = req->index == key_diag_tone;
+#endif
+	while(offset < info->size)
+	{
+		if(interrupted()) break;
+		int source_len = info->size - offset;
+		int limit = convert ? 2048 : 4096;
+		if(source_len > limit) source_len = limit;
+		unsigned char *frame = data + offset;
+		int len = source_len;
+		if(convert)
+		{
+			for(int i = 0; i < source_len; i += 2)
+			{
+				int sample = (short)(frame[i] | (frame[i + 1] << 8));
+				upsample_mono(&state, converted + 2 * i, sample);
+			}
+			frame = converted;
+			len *= 2;
+		}
+		int written;
+		if(!audio_output_tone_write(frame, len, &written))
+		{
+#if KEY_DIAG
+			if(tone)
+			{
+				KD_INC(KD_WRITE_FAIL);
+				trace_result(req, "write_err", false);
+			}
+#endif
+			return;
+		}
+#if KEY_DIAG
+		if(tone)
+		{
+			if(offset == 0)
+			{
+				KD_ELAPSED(KD_FIRST_US, req->request_us);
+				trace_result(req, "submitted", true);
+			}
+			KD_INC(KD_FRAME);
+			key_diag_add(KD_SEND_BYTES, len);
+			if(written == 0) KD_INC(KD_ZERO_LEN);
+			if(written > 0 && written < len) KD_INC(KD_SHORT);
+			if(written > 0) key_diag_add(KD_BYTES, written);
+		}
+#endif
+		/* This SDK can report zero play_pcm_len even on success. */
+		offset += source_len;
+	}
+	if(offset == info->size)
+	{
+#if KEY_DIAG
+		if(tone) KD_INC(KD_COMPLETE);
+#endif
+		/* Leave a single-frame click queued in AO, as on the original panel.
+		 * A following key must not clear its tail or wait for a timer. */
+		if(info->size <= 4096) return;
+		/* AO is configured for signed 16-bit PCM. Count time spent sending. */
+		if(!timed || !info->rate || !info->ch) return;
+		long ms = ((long long)info->size * 1000) / (2 * info->rate * info->ch);
+		if(!wait_for_tail(start, ms)) return;
+#if KEY_DIAG
+		if(tone) KD_INC(KD_TAIL_CUT);
+#endif
+	}
+#if KEY_DIAG
+	else if(tone) KD_INC(KD_INTERRUPTED);
+#endif
+	if(offset > 0)
+	{
+		bool flushed = audio_output_tone_flush();
+#if KEY_DIAG
+		if(tone) KD_INC(flushed ? KD_FLUSH : KD_FLUSH_FAIL);
+#else
+		(void)flushed;
+#endif
 	}
 }
 
-static bool audio_play_pcm(const audio_info* pinfo)
-{
-	if( audio_play_start_callback != NULL)
-	{
-		audio_play_start_callback();
-	}
-	//audio_output_volume_set(audio_play_volume - 80, 6);
-
-	unsigned char* addres = rom_base_addres + pinfo->addres;
-	int send_size = pinfo->size;
-	int read_size = 0;
-	int free_size = 0;
-	while(send_size > 0)
-	{
-		if(send_size > 4096)
-		{
-			free_size = 4096;
-		}
-		else
-		{
-			free_size = 4096 - send_size;
-		}
-		if(audio_output_write(&addres[read_size] ,free_size /*pinfo->size > 4096?4096:pinfo->size*/))
-		{
-			audio_play_ing = false;
-			return false;
-		}
-		read_size += free_size;
-		send_size -= free_size;
-	}
-	
-	audio_play_pcm_wait();
-	return true;
-}
-
-
-
-typedef struct{
-  unsigned char const *start;
-  unsigned long length;
-}mp3_mad;
-
+typedef struct {
+	unsigned char const *start;
+	unsigned long length;
+	bool convert;
+	struct interpolator state;
+} mp3_mad;
 
 static enum mad_flow mp3_input(void *data, struct mad_stream *stream)
 {
 	mp3_mad *buffer = data;
-	if (!buffer->length)
-	{
-		return MAD_FLOW_STOP;
-	}
+	if(!buffer->length || interrupted()) return MAD_FLOW_STOP;
 	mad_stream_buffer(stream, buffer->start, buffer->length);
 	buffer->length = 0;
 	return MAD_FLOW_CONTINUE;
 }
-
 
 static inline signed int mp3_scale(mad_fixed_t sample)
 {
@@ -108,215 +222,213 @@ static inline signed int mp3_scale(mad_fixed_t sample)
   return sample >> (MAD_F_FRACBITS + 1 - 16);
 }
 
-static enum mad_flow mp3_output(void *data,struct mad_header const *header,struct mad_pcm *pcm)
+static enum mad_flow mp3_output(void *data, struct mad_header const *header, struct mad_pcm *pcm)
 {
-	unsigned int nchannels, nsamples;
-	mad_fixed_t const *left_ch, *right_ch;
-
-	if(audio_play_ing == false)
-	{
+	mp3_mad *buffer = data;
+	if(buffer->convert && (pcm->channels != 1 || pcm->samplerate != 8000))
 		return MAD_FLOW_STOP;
-	}
-
-	nchannels = pcm->channels;
-	nsamples  = pcm->length;
-	left_ch   = pcm->samples[0];
-	right_ch  = pcm->samples[1];
-
-	#define MP3_OUTPUT_FRAME_SIZE 1180
-	unsigned char sample_buffer[MP3_OUTPUT_FRAME_SIZE] = {0};
-	int sample_read_size = 0;
-
-	while (nsamples--) 
+	unsigned char sample_buffer[4096];
+	unsigned size = 0;
+	for(unsigned i = 0; i < pcm->length; ++i)
 	{
-		signed int sample;
-
-		/* output sample(s) in 16-bit signed little-endian PCM */
-		if(audio_play_ing == 0)
+		if(buffer->convert)
 		{
-			return MAD_FLOW_STOP;
+			upsample_mono(&buffer->state, sample_buffer + size, mp3_scale(pcm->samples[0][i]));
+			size += 4;
 		}
-			
-		sample = mp3_scale(*left_ch++);
-		sample_buffer[sample_read_size++] = (sample >> 0) & 0xff;
-		sample_buffer[sample_read_size++] = (sample >> 8) & 0xff;
-
-		if (nchannels == 2)
+		else
 		{
-			sample = mp3_scale(*right_ch++);
-			sample_buffer[sample_read_size++] = (sample >> 0) & 0xff;
-			sample_buffer[sample_read_size++] = (sample >> 8) & 0xff;
+			for(unsigned ch = 0; ch < pcm->channels; ++ch)
+			{
+				put_sample(sample_buffer + size, mp3_scale(pcm->samples[ch][i]));
+				size += 2;
+			}
 		}
-
-		/* output sample(s) in 16-bit signed little-endian PCM */
-		if(audio_play_ing == false)
+		if(size == sizeof(sample_buffer) || i + 1 == pcm->length)
 		{
-			return MAD_FLOW_STOP;
+			int written;
+			if(interrupted() || !audio_output_tone_write(sample_buffer, size, &written))
+				return MAD_FLOW_STOP;
+			size = 0;
 		}
-		if(sample_read_size == MP3_OUTPUT_FRAME_SIZE)
-		{
-			audio_output_write((unsigned char*)sample_buffer,sample_read_size);
-			sample_read_size = 0;
-		}
-		
-	}
-
-	
-	if(sample_read_size)
-	{
-		audio_output_write((unsigned char*)sample_buffer,sample_read_size);
-	}
-	if(audio_play_ing == false)
-	{
-		return MAD_FLOW_STOP;
 	}
 	return MAD_FLOW_CONTINUE;
 }
-
 
 static enum mad_flow mp3_error(void *data,struct mad_stream *stream,struct mad_frame *frame)
 {
 	return MAD_FLOW_CONTINUE;
 }
 
-
-
-
-static void audio_play_mp3_wait(void)
+static void audio_play_mp3(const audio_info *info)
 {
-	int time_delay = 100;
-	while((audio_play_ing == true)&&(time_delay--))
-	{
-		ak_sleep_ms(1);
-	}
+	mp3_mad buffer = {
+		.start = rom_base_addres + info->addres,
+		.length = info->size,
+		.convert = upsample_prompt(info)
+	};
+	struct mad_decoder decoder;
+	mad_decoder_init(&decoder, &buffer, mp3_input, 0, 0, mp3_output, mp3_error, 0);
+	mad_decoder_run(&decoder, MAD_DECODER_MODE_SYNC);
+	mad_decoder_finish(&decoder);
+	struct timespec now;
+	if(clock_gettime(CLOCK_MONOTONIC, &now) == 0 && wait_for_tail(now, 100))
+		audio_output_tone_flush();
 }
 
-static bool audio_play_mp3(const audio_info* pinfo)
+static void audio_play_start(struct play_request *req)
 {
-	mp3_mad mp3_buffer;
-	struct mad_decoder decodec;
-
-	mp3_buffer.start = rom_base_addres + pinfo->addres;
-	mp3_buffer.length = pinfo->size;
-	mad_decoder_init(&decodec,&mp3_buffer,mp3_input,0,0,mp3_output,mp3_error,0);
-	if( audio_play_start_callback != NULL)
+	const audio_info *info = &audio_play_info[req->index];
+	KD_BEGIN(open_us);
+	enum ak_audio_sample_rate rate = upsample_prompt(info) ? AK_AUDIO_SAMPLE_RATE_16000 : info->rate;
+	bool opened = audio_output_tone_open(info->ch, rate, req->volume - 80, 5, req->trace);
+#if KEY_DIAG
+	if(req->index == key_diag_tone)
 	{
-		audio_play_start_callback();
+		KD_ELAPSED(KD_OPEN_US, open_us);
+		if(!opened)
+		{
+			KD_INC(KD_OPEN_FAIL);
+			trace_result(req, "open_err", false);
+		}
 	}
-	//audio_output_volume_set(audio_play_volume - 80, 6);
-
-	mad_decoder_run(&decodec,MAD_DECODER_MODE_SYNC);
-
-	audio_play_mp3_wait();
-
-	mad_decoder_finish(&decodec);
-
-	//if(audio_play_ing == false)
-	//{
-	//	audio_output_close();
-	//}
-	return true;
-}
-
-
-
-static bool audio_play_start(void)
-{
-	if (!audio_output_open(audio_play_info[audio_play_index].ch, audio_play_info[audio_play_index].rate, audio_play_volume-80, 5))
+#endif
+	if(!opened) return;
+	if(interrupted())
 	{
-		return false;
+#if KEY_DIAG
+		if(req->index == key_diag_tone) KD_INC(KD_INTERRUPTED);
+#endif
+		return;
 	}
-	if(audio_play_info[audio_play_index].type == AK_AUDIO_TYPE_PCM)
-	{
-		audio_play_pcm(&audio_play_info[audio_play_index]);
-	}
+	if(req->start) req->start();
+	if(info->type == AK_AUDIO_TYPE_PCM)
+		audio_play_pcm(req, info);
 	else
-	{
-		audio_play_mp3(&audio_play_info[audio_play_index]);
-	}
-
-	return true;
+		audio_play_mp3(info);
+	/* Finish the old amplifier callback before starting a newer request. */
+	if(req->finish) req->finish();
 }
 
-
-static void audio_play_timeout_get(struct timespec * timeout)
+static void *audio_play_task(void *arg)
 {
-	struct timeval tv;
-	gettimeofday(&tv, NULL);
-	unsigned long long ns = tv.tv_usec*1000+ 100*1000*1000;
-	timeout->tv_nsec = ns%(1000*1000*1000);
-	timeout->tv_sec =  tv.tv_sec + ns/(1000*1000*1000);
-}
-
-static void* audio_play_task(void* arg)
-{
-	struct timespec time_out;
-	while(1)
+	ak_thread_mutex_lock(&audio_play_mutex);
+	for(;;)
 	{
-		ak_thread_mutex_lock(&audio_play_mutex);
-		audio_play_timeout_get(&time_out);
-		ak_thread_cond_timedwait(&audio_play_cond,&audio_play_mutex,&time_out);
-		if((audio_play_ing == false)||(audio_play_index < 0) ||(audio_play_index > audio_play_number))
-		{			
+		while(pending.index < 0 && !close_requested)
+			ak_thread_cond_wait(&audio_play_cond, &audio_play_mutex);
+		if(close_requested)
+		{
+			close_requested = false;
 			ak_thread_mutex_unlock(&audio_play_mutex);
+			audio_output_tone_close();
+			ak_thread_mutex_lock(&audio_play_mutex);
 			continue;
 		}
-
-		audio_play_state = true;
-		bool started = audio_play_start();
-		audio_play_state = false;
-		if(started && audio_play_finish_callback != NULL)
-		{
-			audio_play_finish_callback();
-		}
-		
-		audio_play_ing = false;
+		struct play_request req = pending;
+		pending.index = -1;
+		pending.trace = NULL;
+		active = true;
 		ak_thread_mutex_unlock(&audio_play_mutex);
+#if KEY_DIAG
+		if(req.index == key_diag_tone)
+		{
+			KD_INC(KD_WORK);
+			key_diag_audio_wake(req.trace, key_diag_us() - req.signal_us);
+		}
+#endif
+		audio_play_start(&req);
+#if KEY_DIAG
+		if(req.index == key_diag_tone)
+		{
+			/* A request interrupted before the first write still owns its trace. */
+			if(req.trace) trace_result(&req, "interrupted", false);
+			KD_INC(KD_END);
+			KD_ELAPSED(KD_END_US, req.request_us);
+		}
+#endif
+		ak_thread_mutex_lock(&audio_play_mutex);
+		active = false;
 	}
-	ak_thread_exit();
 	return NULL;
 }
 
-
-bool audio_play_init(audio_info* pinfo,int num)
+bool audio_play_init(audio_info *pinfo, int num)
 {
 	ak_pthread_t thread_id;
-	ak_thread_cond_init(&audio_play_cond);
-	ak_thread_mutex_init(&audio_play_mutex,NULL);
+	pthread_condattr_t attr;
+	if(!pinfo || num <= 0 || audio_play_info) return false;
+	if(pthread_condattr_init(&attr) != 0) return false;
+	int err = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+	if(!err) err = pthread_cond_init(&audio_play_cond, &attr);
+	pthread_condattr_destroy(&attr);
+	if(err) return false;
 
-	audio_play_info = (audio_info*)ak_mem_alloc(MODULE_ID_AO, sizeof(audio_info)*num);
-	memcpy(audio_play_info,pinfo,sizeof(audio_info)*num);
-	audio_play_number = num;
-	ak_thread_create(&thread_id, audio_play_task, NULL , ANYKA_THREAD_NORMAL_STACK_SIZE , -1);
-	return true;
+	audio_play_info = ak_mem_alloc(MODULE_ID_AO, sizeof(audio_info) * num);
+	if(audio_play_info)
+	{
+		memcpy(audio_play_info, pinfo, sizeof(audio_info) * num);
+		if(ak_thread_create(&thread_id, audio_play_task, NULL, ANYKA_THREAD_NORMAL_STACK_SIZE, -1) == 0)
+		{
+			audio_play_number = num;
+			return true;
+		}
+		ak_mem_free(audio_play_info);
+		audio_play_info = NULL;
+	}
+	pthread_cond_destroy(&audio_play_cond);
+	return false;
 }
 
-void audio_play(int index,int vol,void(*start_callback)(void),void(*finish_callback)(void))
+void audio_play(int index, int vol, void (*start_callback)(void), void (*finish_callback)(void))
 {
-	audio_play_ing = false;
+	if(index < 0 || index >= audio_play_number) return;
+	KD_BEGIN(begin_us);
 	ak_thread_mutex_lock(&audio_play_mutex);
-	audio_play_index = index;
-	audio_play_volume = vol;
-	audio_play_ing = true;
-	audio_play_state = true;
-	audio_play_start_callback = start_callback;
-	audio_play_finish_callback = finish_callback;
+#if KEY_DIAG
+	if(index == key_diag_tone)
+	{
+		KD_INC(KD_REQUEST);
+		KD_ELAPSED(KD_LOCK_US, begin_us);
+	}
+	if(pending.index >= 0 && pending.index == key_diag_tone)
+	{
+		KD_INC(KD_REPLACED);
+		trace_result(&pending, "replaced", false);
+	}
+	pending.trace = index == key_diag_tone ? key_diag_audio_request(begin_us) : NULL;
+	pending.request_us = begin_us;
+	pending.signal_us = key_diag_us();
+#endif
+	pending.index = index;
+	pending.volume = vol;
+	pending.start = start_callback;
+	pending.finish = finish_callback;
 	ak_thread_cond_signal(&audio_play_cond);
 	ak_thread_mutex_unlock(&audio_play_mutex);
 }
 
 bool is_audio_play_ing(void)
 {
-	return audio_play_state;
+	ak_thread_mutex_lock(&audio_play_mutex);
+	bool playing = pending.index >= 0 || (active && !close_requested);
+	ak_thread_mutex_unlock(&audio_play_mutex);
+	return playing;
 }
 
 void audio_play_stop(void)
 {
-	audio_play_ing = false;
+	if(!audio_play_number) return;
 	ak_thread_mutex_lock(&audio_play_mutex);
-	audio_play_index = -1;
-	audio_play_state = false;	
-	audio_output_close();
+#if KEY_DIAG
+	if(pending.index >= 0 && pending.index == key_diag_tone)
+	{
+		KD_INC(KD_STOPPED);
+		trace_result(&pending, "stopped", false);
+	}
+#endif
+	pending.index = -1;
+	close_requested = true;
+	ak_thread_cond_signal(&audio_play_cond);
 	ak_thread_mutex_unlock(&audio_play_mutex);
 }
-

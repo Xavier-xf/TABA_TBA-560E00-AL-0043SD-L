@@ -5,6 +5,7 @@
 #include "string.h"
 #include "ak_thread.h"
 #include "leo_audio_play.h"
+#include "key_diag.h"
 
 #define CARD_MANAGE_PROMPT_TIMEOUT_TICKS 67
 #define CARD_PROMPT_ERROR_COLOR 0xFFFF0000
@@ -574,7 +575,6 @@ static void room_card_numbe_display(void)
 }
 static void room_card_string_buf_display(void)
 {
-	LOG_WHITE("string_buf: %s\n", SwipingCard.string_buf[10]);
 	card_manage_card_result_display(SwipingCard.string_buf[10]);
 }
 static void card_manage_icon_display(void)
@@ -775,7 +775,6 @@ static void card_manage_input_add_number(unsigned char number)
 	{
 		return;
 	}
-	LOG_WHITE("input_add_number %d\n", number);
 	unsigned char index = CardManageClass.dialog_box->cursor.index;
 	if (CardManageClass.cur_focus.main != UNIT_FOCUS)
 	{
@@ -833,7 +832,6 @@ static bool validity_check_unit_number(void)
 	home_id = calculateHomeId();
 
 	/* 这里的 home id 同时又是输入的数字 */
-	LOG_WHITE("输入的数  %d\n", home_id);
 
 	if (home_id > 0 && home_id < USER_CARD_TOTAL / 10)
 	{
@@ -1122,15 +1120,15 @@ static void card_manage_key_ring_up(void)
 			if (card_manage_prepare_unit_for_card_action() == true)
 			{
 				int home_id = calculateHomeId();
-				card_manage_enter_room_operation();
+				KD_STAGE(KD_CARD_DRAW, card_manage_enter_room_operation());
 				card_manage_tag_input_clear();
 				get_room_card_number_by_room_num(home_id * 10);
-				room_card_numbe_display();
+				KD_STAGE(KD_CARD_DRAW, room_card_numbe_display());
 				if (unit_number_exist(home_id) == false)
 				{
 					UserData.unit_number[get_int_conf(UNIT_NUMBER_INDEX)] = home_id;
-					user_data_save();
-					set_int_conf(UNIT_NUMBER_INDEX, get_int_conf(UNIT_NUMBER_INDEX) + 1);
+					KD_STAGE(KD_USER_SAVE, user_data_save());
+					KD_STAGE(KD_CONFIG_SAVE, set_int_conf(UNIT_NUMBER_INDEX, get_int_conf(UNIT_NUMBER_INDEX) + 1));
 				}
 				memset(SwipingCard.string_buf, 0, sizeof(SwipingCard.string_buf));
 				SwipingCard.mode = CARD_ADD_CARD_MODE;
@@ -1241,10 +1239,9 @@ static void *delete_current_card(void *arg)
 	int home_id = card_base / 10;
 	char string[32] = {0};
 
-	LOG_WHITE("start delet %d\n", card_base);
 	if (card_base < 0 || card_base + 9 >= USER_CARD_TOTAL)
 	{
-		LOG_RED("delete card index out of range:%d\n", card_base);
+		LOG_RED("delete card index out of range\n");
 		ak_thread_exit();
 		return NULL;
 	}
@@ -1271,10 +1268,9 @@ static void *delete_single_card_by_tag(void *arg)
 	char stored_tag[CARD_MANAGE_TAG_INPUT_MAX + 1] = {0};
 	bool deleted = false;
 
-	LOG_WHITE("start delete single card %d tag:%s\n", card_base, card_manage_delete_tag);
 	if (card_base < 0 || card_base + 9 >= USER_CARD_TOTAL)
 	{
-		LOG_RED("delete single card index out of range:%d\n", card_base);
+		LOG_RED("delete single card index out of range\n");
 		ak_thread_exit();
 		return NULL;
 	}

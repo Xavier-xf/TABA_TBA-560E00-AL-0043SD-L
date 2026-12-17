@@ -652,22 +652,42 @@ void screen_update(void)
  * 返 回 值 : 无
  * 备    注 : 加锁保护，切换双缓冲，渲染背景层和GUI层到新缓冲区，禁用刷新直到下次更新
  *********************************************************************************************************/
+#include "key_diag.h"
 void screen_display(void)
 {
+#if KEY_DIAG
+	KD_BEGIN(start_us);
+	int result = 1; /* no dirty buffer */
+	struct key_fb fb = {0};
+#endif
 	ak_thread_mutex_lock(&fb_mutex);
 	if (fb_refresh_disable == false)
 	{
+		KD_BEGIN(locked);
 		// 获取当前缓冲区，切换到另一个缓冲区
 		FB_BUFFER_GET;
+		KD_BEGIN(draw);
 		FB_BUFFER = FB_BUFFER == FB_BUFFER_A ? FB_BUFFER_B : FB_BUFFER_A;
 		// 渲染背景层和GUI层到新缓冲区
 		fb_bg_layer_adj();
 		fb_gui_layer_adj();
 		// 应用缓冲区设置
+#if KEY_DIAG
+		KD_BEGIN(put);
+		result = FB_BUFFER_SET;
+		fb.lock = locked - start_us;
+		fb.get = draw - locked;
+		fb.draw = put - draw;
+		fb.put = key_diag_us() - put;
+#else
 		FB_BUFFER_SET;
+#endif
 		fb_refresh_disable = true;
 	}
 	ak_thread_mutex_unlock(&fb_mutex);
+#if KEY_DIAG
+	key_diag_display(start_us, result, fb);
+#endif
 }
 
 #if 0

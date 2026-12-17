@@ -164,7 +164,6 @@ static void save_number(unsigned int number)
 		if (room_number_exist(number))
 		{
 			UserData.home_id[index] = number;
-			LOG_WHITE("save UserData home_id[%d] = %d\n\r", index, number);
 			index++;
 			user_data_save();
 			set_int_conf(SET_HOME_ID_INDEX, index);
@@ -178,11 +177,9 @@ static void intercom_read_home_id_process(unsigned char data1, unsigned char dat
 	unsigned char brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
 								OutPUTClass.auth_info.brancher_seq[1] * 10 +
 								OutPUTClass.auth_info.brancher_seq[2] * 1;
-	LOG_WHITE(" number:[%d] data2:[%#x], data3[%#x],brancher_id:[%d]\n", home_number, data2, data3, brancher_id);
 
 	if (10000 < home_number)
 	{
-		LOG_WHITE("the number read:[%d]\n\r", home_number);
 		HomeIdSetClass.read_id_show = READ_HOME_ID_SHOW;
 		intercom_business_finish_delay();
 	}
@@ -617,8 +614,6 @@ static char receive_can_cmd_decode(unsigned char *cmd, unsigned char *data1, uns
 	}
 	else
 	{
-		if (*cmd == CMD_SEND_HOME_ID)
-			LOG_WHITE("%#X, %#X, %#X, %#X, %#X \n", *cmd, *data1, *data2, *data3, *data4);
 		return 1;
 	}
 }
@@ -628,7 +623,6 @@ static void intercom_call_home_id(void)
 	if (CallingClass.call_object == CALL_USER)
 	{
 		Intercom.send_cmd(CMD_DIAL, DialClass.home_id[0], DialClass.home_id[1], DialClass.home_id[2], DialClass.home_id[3]);
-		LOG_WHITE("call [%d %d %d %d]\n\r", DialClass.home_id[0], DialClass.home_id[1], DialClass.home_id[2], DialClass.home_id[3]);
 	}
 	else
 	{
@@ -640,7 +634,6 @@ static void intercom_call_home_id(void)
 			unsigned char data3 = (admin_num / 10) % 10;
 			unsigned char data4 = admin_num % 10;
 			Intercom.send_cmd(CMD_DIAL, data1, data2, data3, data4);
-			LOG_WHITE("call [%d %d %d %d]\n\r", data1, data2, data3, data4);
 		}
 	}
 	Intercom.status = INT_WAIT_ACK;
@@ -666,7 +659,6 @@ static void intercom_set_home_id(void)
 								OutPUTClass.auth_info.brancher_seq[2] * 1;
 	Intercom.send_cmd(CMD_SET_HOME_ID, home, home_id_high, home_id_low, brancher_id);
 
-	LOG_WHITE("set home id %x, %x, %x, %x ,brancher_id=%d\n", HomeIdSetClass.set_id[HomeIdSetClass.cur_focus], home, home_id_high, home_id_low, brancher_id);
 }
 
 static void intercom_read_home_id(void)

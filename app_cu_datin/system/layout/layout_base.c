@@ -245,8 +245,6 @@ void taba_btn_display(void)
     text_display(&electronics_text, font_str(STR_LOGO_ELECTRONICS));
 }
 
-KEY_LONG_PRESS_GOTO_LAYOUT key_long_press_goto_layout = NONE_LONG_PRESS; // 按键长按跳转布局标识
-
 extern void font_file_load(const resource *resource);
 /*************************************************************************
  * @brief  重新加载字库文件

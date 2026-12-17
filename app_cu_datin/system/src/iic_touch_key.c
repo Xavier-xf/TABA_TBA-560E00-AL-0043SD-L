@@ -1,4 +1,5 @@
 #include "iic_touch_key.h"
+#include "key_diag.h"
 #include "ui_api.h"
 #include "i2c_devices_api.h"
 #include "ak_thread.h"
@@ -61,6 +62,8 @@ static void touch_key_interrupt_check(void){
 		}else{
 			is_iic_touch_key_check = false;
 		}
+	}else{
+		KD_INC(KD_GPIO_FAIL);
 	}
 }
 
@@ -81,6 +84,13 @@ int get_touch_index(){
 	return key_index;
 }
 
+#if KEY_DIAG
+static enum dial_shortcut shortcut(int index)
+{
+	return index == KEY_INDEX_STAR ? KD_X : index == KEY_INDEX_POUND ? KD_OK : KD_OTHER;
+}
+#endif
+
 static void *iic_touch_key_task(void* arg){
 
 	i2c_data data;
@@ -89,12 +99,36 @@ static void *iic_touch_key_task(void* arg){
 	static struct ak_timeval start_cpu_time;
 	static struct ak_timeval cur_cpu_time;
 
+#if KEY_DIAG
+	KD_BEGIN(last_poll);
+	uint32_t sleep_start = last_poll;
+#endif
 	while(1){
+#if KEY_DIAG
+		uint32_t poll_us = key_diag_us();
+		key_diag_poll(poll_us - last_poll, poll_us - sleep_start);
+		last_poll = poll_us;
+		const char *release_reason = "GPIO_INACTIVE";
+#endif
+		KD_BEGIN(gpio_us);
 		touch_key_interrupt_check();
+		KD_ELAPSED(KD_GPIO_US, gpio_us);
 
 		if(is_iic_touch_key_check){
-			i2c_read(I2C_DEVICES_4, TOUCH_KEY_ADDRES, &data);
+			KD_BEGIN(read_us);
+			bool ok = i2c_read(I2C_DEVICES_4, TOUCH_KEY_ADDRES, &data);
+			KD_INC(KD_READ);
+			if(!ok) KD_INC(KD_READ_FAIL);
 			key_index = get_touch_key_index(data.data);
+#if KEY_DIAG
+			key_diag_read(key_diag_us() - read_us, ok && key_index == KEY_INDEX_NONE);
+			release_reason = ok ? "UNKNOWN" : "I2C_ERROR";
+			if(ok && prev_key_index != KEY_INDEX_NONE && key_index != KEY_INDEX_NONE &&
+			   prev_key_index != key_index) {
+				KD_INC(KD_NO_RELEASE);
+				key_diag_scan_change(shortcut(key_index));
+			}
+#endif
 		}else{
 			key_index = KEY_INDEX_NONE;
 		}
@@ -102,7 +136,9 @@ static void *iic_touch_key_task(void* arg){
 
 		#if 1		
 		if((prev_key_index == KEY_INDEX_NONE) && (key_index != KEY_INDEX_NONE)){
-			// LOG_WHITE("KEY [%d] DOWN\n\r",key_index);
+#if KEY_DIAG
+			key_diag_scan_down(shortcut(key_index));
+#endif
 			touch_key_event(key_index, KEY_STATE_DOWN);
 			ak_get_ostime(&start_cpu_time);
 			prev_key_index = key_index;
@@ -110,12 +146,16 @@ static void *iic_touch_key_task(void* arg){
 		}else if((prev_key_index == key_index) && (key_index != KEY_INDEX_NONE)){
 			ak_get_ostime(&cur_cpu_time);	
 			if(ak_diff_ms_time(&cur_cpu_time, &start_cpu_time) >= TOUCH_KEY_LONG_TIME){
-				// LOG_WHITE("KEY [%d] PRESS\n\r",key_index);
+#if KEY_DIAG
+				key_diag_scan_long();
+#endif
 				touch_key_event(key_index, KEY_STATE_LONG_DOWN);
 			}
 
 		}else if(prev_key_index != KEY_INDEX_NONE && (key_index == KEY_INDEX_NONE)){
-			// LOG_WHITE("KEY [%d] UP\n\r",prev_key_index);
+#if KEY_DIAG
+			key_diag_scan_up(release_reason);
+#endif
 			touch_key_event(prev_key_index, KEY_STATE_UP);
 			start_cpu_time.sec = 0;
 			start_cpu_time.usec = 0;
@@ -123,6 +163,9 @@ static void *iic_touch_key_task(void* arg){
 	    }
 		#endif
 
+#if KEY_DIAG
+		sleep_start = key_diag_us();
+#endif
 		ak_sleep_ms(10);
 	}
 	ak_thread_exit();

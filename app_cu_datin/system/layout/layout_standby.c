@@ -139,7 +139,6 @@ static void standby_key_star_long(void)
 	ak_get_ostime(&cur_cpu_time);
 	if (ak_diff_ms_time(&cur_cpu_time, &standby_key_press_start_time) >= 3000)
 	{
-		key_long_press_goto_layout = DIAL_STAR_LONG_PRESS;
 		PasswordClass.trigger_mode = INPUT_UNLOCK;
 		os_layout_goto(&layout_password);
 	}

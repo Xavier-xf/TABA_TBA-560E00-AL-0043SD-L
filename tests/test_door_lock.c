@@ -171,7 +171,6 @@ static void scan(char byte)
 
 /* Other dependencies of the linked layouts (presentation, audio, settings, navigation). */
 layout layout_dial, layout_settings;
-KEY_LONG_PRESS_GOTO_LAYOUT key_long_press_goto_layout;
 STR_CardManage CardManageClass;
 STR_UserData UserData;
 int get_int_conf(enum sys_conf i) { return 0; }

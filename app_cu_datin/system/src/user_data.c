@@ -120,13 +120,6 @@ char *get_card_id_data(int card_number)
  *********************************************************************************************************/
 void deleteAllCard(void)
 {
-    /* *******************↓↓删除之前↓↓******************* */
-    for (int i = 0; i < get_int_conf(UNIT_NUMBER_INDEX); i++)
-    {
-        LOG_WHITE("user unit number[%d] = %d\n\r", i, UserData.unit_number[i]);
-    }
-    /* *******************↑↑删除之后↑↑******************* */
-
     memset(card_id_string_data, 0, sizeof(card_id_string_data));
 }
 
@@ -139,7 +132,6 @@ void deleteAllCard(void)
  *********************************************************************************************************/
 void set_card_id_data(unsigned int card_number, char *string)
 {
-    LOG_WHITE("card_number:[%d]     string:[%s]\n", card_number, string);
     memset(card_id_string_data[card_number], 0, 32);
     strcpy(card_id_string_data[card_number], string);
 }

@@ -6,26 +6,6 @@
 #include "leo_audio_play.h"
 
 /*********************************************************************************************************
- * 函 数 名 : printf_card_data
- * 功能说明 : 打印卡片数据的长度和每个字节的十六进制值，用于调试刷卡数据
- * 形    参 : buf - 存放卡片原始数据的缓冲区
- *            length - 卡片数据的有效长度
- * 返 回 值 : 无
- * 备    注 : 仅在数据长度大于0时执行打印操作
- *********************************************************************************************************/
-static void printf_card_data(char *buf, int length)
-{
-	if (length > 0)
-	{
-		printf("------>>> length = %d\n\r", length);
-		for (int i = 0; i < length; i++)
-		{
-			printf("------>>> buf[%d] = 0x%x\n\r", i, buf[i]);
-		}
-	}
-}
-
-/*********************************************************************************************************
  * 函 数 名 : swiping_card_data_convert_string
  * 功能说明 : 将卡片原始二进制数据转换为"ID:xxxx..."格式的字符串
  * 形    参 : buf - 存放卡片原始二进制数据的缓冲区
@@ -85,26 +65,6 @@ static bool validity_check_temp_card(char *string_buf)
 }
 
 /*********************************************************************************************************
- * 函 数 名 : get_room_number
- * 功能说明 : 根据卡片ID字符串匹配对应的房间号和卡片编号并打印
- * 形    参 : string_buf - 转换后的卡片ID字符串（"ID:xxxx..."格式）
- * 返 回 值 : 无
- * 备    注 : 遍历10000个卡片ID数据，通过取余和除法计算房间号与卡片编号
- *********************************************************************************************************/
-static void get_room_number(char *string_buf)
-{
-	for (int i = 0; i < 10000; i++)
-	{
-		if (strcmp(string_buf, get_card_id_data(i)) == 0)
-		{
-			int card_id = i % 10;
-			int room_numb = (i - card_id) / 10;
-			LOG_WHITE("card %d %d\n", room_numb, card_id);
-		}
-	}
-}
-
-/*********************************************************************************************************
  * 函 数 名 : unit_number_exist
  * 功能说明 : 检查指定的单元号是否存在于已配置的单元号列表中
  * 形    参 : unit_number - 待检查的单元号数值
@@ -147,7 +107,6 @@ static bool save_card_id(char *string_buf)
 			// set_card_id_data(10 * home_id + i, string_buf);
 			memset(SwipingCard.string_buf[i], 0, sizeof(SwipingCard.string_buf[i]));
 			memcpy(SwipingCard.string_buf[i], string_buf, sizeof(SwipingCard.string_buf[i]));
-			LOG_WHITE("card number is %d\n", 10 * home_id + i);
 
 			return true;
 		}
@@ -207,7 +166,6 @@ void swiping_card_event_detect(int card_fd_serial)
 	{
 		card_data_connection(&length, data_buf);
 	}
-	printf_card_data(data_buf, length);
 
 	switch (SwipingCard.mode)
 	{
@@ -233,8 +191,6 @@ void swiping_card_event_detect(int card_fd_serial)
 		if (validity_check_card(string_buf) == true)
 		{
 
-			LOG_WHITE("string_buf : %s\n", string_buf);
-			get_room_number(string_buf);
 
 			if (card_open_door_pulse())
 				swiping_card_sound_play();

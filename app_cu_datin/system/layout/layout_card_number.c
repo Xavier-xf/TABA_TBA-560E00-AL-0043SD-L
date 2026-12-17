@@ -490,13 +490,12 @@ static void *delete_current_card(void *arg)
 	int card_base = (int)arg;
 	int home_id = card_base / 10;
 
-	LOG_WHITE("start delet %d\n", card_base);
 	char string[32] = {0};
 	room_card_num = 0;
 
 	if (card_base < 0 || card_base + 9 >= USER_CARD_TOTAL)
 	{
-		LOG_RED("delete card index out of range:%d\n", card_base);
+		LOG_RED("delete card index out of range\n");
 		ak_thread_exit();
 		return NULL;
 	}

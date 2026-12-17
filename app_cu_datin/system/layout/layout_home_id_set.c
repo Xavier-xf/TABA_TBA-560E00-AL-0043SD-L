@@ -11,6 +11,7 @@
 #include "layout_base.h"
 #include "string.h"
 #include "intercom.h"
+#include "key_diag.h"
 
 // 房号设置焦点位置数组（4个输入框的坐标和尺寸）
 static const position HomeIdSetFocusPos[HOME_ID_SET_TOTAL_DIALOG_BOX] =
@@ -563,7 +564,6 @@ void printf_home_id(void)
 {
 	for (unsigned char k = 0; k <= 3; k++)
 	{
-		printf("SET_HOME_ID[%d] = %d\n\r", k, HomeIdSetClass.set_id[k]);
 		for (unsigned char j = 0; j <= 3; j++)
 		{
 			if (j == k)
@@ -572,7 +572,6 @@ void printf_home_id(void)
 			}
 			if (HomeIdSetClass.set_id[k] == HomeIdSetClass.set_id[j])
 			{
-				LOG_WHITE("set_id[%d]:%d == set_id[%d]:%d\n\r", k, HomeIdSetClass.set_id[k], j, HomeIdSetClass.set_id[j]);
 				return;
 			}
 		}
@@ -812,7 +811,6 @@ static bool is_same_as_other(void)
 	{
 		if (HomeIdSetClass.set_id[HomeIdSetClass.save_id_falg] == m_num[i])
 		{
-			LOG_WHITE("[M%d] same as [M%d] :%d  \n", HomeIdSetClass.save_id_falg + 1, i + 1, HomeIdSetClass.set_id[HomeIdSetClass.save_id_falg]);
 			HomeIdSetClass.set_status = HOME_ID_SET_STATUS_FAIL;
 			return true;
 		}
@@ -1340,10 +1338,10 @@ static void layout_home_id_set_init(void)
 static void layout_home_id_set_enter(void)
 {
 	LOG_WHITE("enter layout home id set \n\r");
-	HomeIdSetClass.widget_show.icon();
-	HomeIdSetClass.widget_show.font();
-	HomeIdSetClass.widget_show.dialog_box();
-	HomeIdSetClass.widget_show.focus();
+	KD_STAGE(KD_ICON, HomeIdSetClass.widget_show.icon());
+	KD_STAGE(KD_FONT, HomeIdSetClass.widget_show.font());
+	KD_STAGE(KD_WIDGET, HomeIdSetClass.widget_show.dialog_box());
+	KD_STAGE(KD_WIDGET, HomeIdSetClass.widget_show.focus());
 	HomeIdSetClass.key_register();
 
 	LOG_WHITE("read id \n");
@@ -1353,11 +1351,11 @@ static void layout_home_id_set_enter(void)
 		unsigned char brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
 									OutPUTClass.auth_info.brancher_seq[1] * 10 +
 									OutPUTClass.auth_info.brancher_seq[2] * 1;
-		Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID1, brancher_id, CMD_NULL, CMD_NULL);
+		KD_STAGE(KD_COMMAND, Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID1, brancher_id, CMD_NULL, CMD_NULL));
 	}
 
 	LOG_WHITE("dialog display \n");
-	home_id_set_dialog_display();
+	KD_STAGE(KD_WIDGET, home_id_set_dialog_display());
 	clear_current_show_home_id();
 	home_id_replace_on_next_input[HomeIdSetClass.cur_focus] = false;
 	selectDialog_init();
@@ -1391,7 +1389,6 @@ static bool home_id_exist(int home_id)
 	{
 		if (UserData.home_id[i] == home_id)
 		{
-			LOG_WHITE("%d exist\n\r", home_id);
 			return true;
 		}
 	}
@@ -1429,8 +1426,6 @@ static void save_set_home_id(void)
 	else
 	{
 		int id = m_id[HomeIdSetClass.save_id_falg];
-		int num = m_num[HomeIdSetClass.save_id_falg];
-		LOG_WHITE("room number is existed,need delete the original number userdataid[%d]:[%d]\n", id, num);
 
 		for (int i = id; i < get_int_conf(SET_HOME_ID_INDEX); i++)
 		{
@@ -1445,11 +1440,6 @@ static void save_set_home_id(void)
 		index--;
 		user_data_save();
 		set_int_conf(SET_HOME_ID_INDEX, index);
-	}
-
-	for (int i = 0; i < get_int_conf(SET_HOME_ID_INDEX); i++)
-	{
-		LOG_WHITE("userdata.home id [%d]:%d\n\r", i, UserData.home_id[i]);
 	}
 }
 

@@ -20,13 +20,6 @@ typedef struct
 	WidgetShowCallback progress_bar;
 } STR_WidgetShow;
 
-typedef enum
-{
-	NONE_LONG_PRESS,
-	DIAL_STAR_LONG_PRESS,
-
-} KEY_LONG_PRESS_GOTO_LAYOUT;
-
 /* 重大修改.功能修复.局部修复			dev/alpha/beta ->开发/内部/外部测试版 */
 /* 主版本号.次版本号.修正版本号.日期版本号_阶段版本号*/
 #define VERSION_STATE "dev"
@@ -111,8 +104,6 @@ extern layout layout_info;
 extern layout layout_dial;
 
 extern void bg_img_init(void);
-
-extern KEY_LONG_PRESS_GOTO_LAYOUT key_long_press_goto_layout;
 
 void font_file_reload(void);
 
