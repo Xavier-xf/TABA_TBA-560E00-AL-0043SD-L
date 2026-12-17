@@ -92,11 +92,21 @@ int ak_ao_set_gain(int id, int n) { EXPECT_CALL(GAIN); assert(id == live && id >
 int ak_ao_set_volume(int id, int n) { EXPECT_CALL(VOL); assert(id == live && id >= 0); return 0; }
 int ak_ao_set_speaker(int id, int n) { EXPECT_CALL(SPEAKER); assert(id == live && id >= 0 && n == 1); return 0; }
 
+static bool testing_prompt;
+
+/* A click that gets queued here would either cancel the prompt or replay later. */
+static void click_during_prompt(void)
+{
+    assert(is_audio_play_ing());
+    audio_play_with_policy(KEY, 70, abort, abort, AUDIO_PLAY_CLICK);
+}
+
 static void start(void) { EXPECT_CALL(START); assert(expected_ops == (FRAME|FINISH)); }
 static void finish(void)
 {
     EXPECT_CALL(FINISH);
     assert(expected_ops == 0);
+    if (testing_prompt) click_during_prompt();
     if (preempt != NORMAL) {
         assert(is_audio_play_ing() && flushes == 1);
         assert(offset == (preempt == PREEMPT_FRAME ? 4096 : tones[tone].size));
@@ -137,6 +147,7 @@ int ak_ao_send_frame(int id, unsigned char *data, int len, int *played)
     } else {
         assert(data == rom + offset);  /* Leave the original click untouched. */
     }
+    if (testing_prompt) click_during_prompt();
     if (fail == FRAME) return -1;
     offset += len;
     *played = tone == KEY ? 0 : len;  /* Real device reports zero on successful writes. */
@@ -176,6 +187,12 @@ int ak_thread_cond_timedwait(ak_cond_t *c, ak_mutex_t *m, const struct timespec 
 {
     assert(frames && fail != FRAME);
     assert(tone == CARD || tones[tone].size > 4096);  /* No tail timer for a click. */
+    if (testing_prompt) {
+        ak_thread_mutex_unlock(m);
+        click_during_prompt();
+        ak_thread_mutex_lock(m);
+        return ETIMEDOUT;
+    }
     if (preempt != PREEMPT_TAIL || replaced) return ETIMEDOUT;
     ak_thread_mutex_unlock(m);
     replace_sound();
@@ -203,7 +220,14 @@ static void play(int index, int failure, int expected)
     key_diag_dispatch_begin(now, now, (struct key_scan){0}, "dial", "down");
     struct key_trace *trace = current;
 #endif
-    audio_play(tone, 70, start, finish);
+    if (testing_prompt) {
+        audio_play_with_policy(tone, 70, start, finish, AUDIO_PLAY_PROTECTED);
+        click_during_prompt();  /* Before the worker takes the request. */
+    } else if (tone == EXACT) {
+        audio_play_with_policy(tone, 70, start, finish, AUDIO_PLAY_CLICK);
+    } else {
+        audio_play(tone, 70, start, finish);
+    }
 #if KEY_DIAG
     key_diag_dispatched();
     key_diag_display(key_diag_us(), 1, (struct key_fb){0});
@@ -258,6 +282,23 @@ int main(void)
 #if KEY_DIAG
     assert(!metrics[KD_AO_UP] && !metrics[KD_AO_DOWN] && metrics[KD_AO_REUSE] == 4);
 #endif
+    /* A card result supersedes a queued click. Further clicks during the
+     * prompt must never run, and the first new click afterwards must play. */
+    for (int prompt = CARD; prompt <= WARN; ++prompt) {
+        audio_play_with_policy(EXACT, 70, abort, abort, AUDIO_PLAY_CLICK);
+        testing_prompt = true;
+        play(prompt, 0, PLAYED);
+        assert(!flushes);
+        testing_prompt = false;
+        play(EXACT, 0, PLAYED);
+        assert(frames == 1 && offset == 4096 && !flushes);
+    }
+#if KEY_DIAG
+    assert(metrics[KD_PROTECTED_PROMPT] == 2);
+    /* One queued click, one per frame, one in tail wait and one at finish. */
+    assert(metrics[KD_YIELD_PROMPT] == (3 + MP3_BLOCKS) + (3 + 5));
+#endif
+    puts("PASS: card result priority, no delayed clicks, first subsequent click plays");
     /* Use an unrelated rate to exercise reset failure and recovery. */
     play(OTHER_RATE, RESET, RESET|CLOSE);
     play(KEY, 0, OPEN|SETTINGS|PLAYED);

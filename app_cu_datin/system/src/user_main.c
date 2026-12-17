@@ -40,16 +40,10 @@ const char *key_diag_page(const layout *page)
 
 static void button_down_pro_func(void)
 {
-	if (whichAway != CONNECTED && SwipingCard.mode != CARD_ADD_CARD_MODE)
-	{
+	if (whichAway != CONNECTED)
 		touch_sound_play();
-	}
-#if KEY_DIAG
-	else if (whichAway == CONNECTED)
-		KD_INC(KD_MUTED_CALL);
 	else
-		KD_INC(KD_MUTED_CARD);
-#endif
+		KD_INC(KD_MUTED_CALL);
 	standby_timer_reset();
 }
 

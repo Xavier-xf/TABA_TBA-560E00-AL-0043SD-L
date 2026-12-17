@@ -43,8 +43,8 @@ static void audio_play_finish_func(void)
  ***/
 void touch_sound_play(void)
 {
-    /* befor 45 */
-    audio_play(RING_TOUCH_TONE, 45, audio_play_start_func, audio_play_finish_func);
+    audio_play_with_policy(RING_TOUCH_TONE, 45, audio_play_start_func, audio_play_finish_func,
+                           AUDIO_PLAY_CLICK);
 }
 void touch_sound_num_play(enum ring_index index)
 {
@@ -81,4 +81,18 @@ static void swiping_card_sound_play_finish(void)
 void swiping_card_sound_play(void)
 {
     audio_play(RING_SLOT_CARD_TONE, 60, swiping_card_sound_play_start, swiping_card_sound_play_finish);
+}
+
+/* Use the same resources and amplifier callbacks as the unlock prompts.
+ * Only card management results take priority over touch clicks. */
+void card_manage_success_sound_play(void)
+{
+    audio_play_with_policy(RING_SLOT_CARD_TONE, 60, swiping_card_sound_play_start,
+                           swiping_card_sound_play_finish, AUDIO_PLAY_PROTECTED);
+}
+
+void card_manage_warn_sound_play(void)
+{
+    audio_play_with_policy(RING_WARN_TONE, 60, audio_play_start_func, audio_play_finish_func,
+                           AUDIO_PLAY_PROTECTED);
 }

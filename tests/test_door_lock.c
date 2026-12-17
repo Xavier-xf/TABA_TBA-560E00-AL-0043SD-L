@@ -183,6 +183,8 @@ bool standby_timer_reset(void) { return true; }
 void taba_btn_display(void) {}
 void swiping_card_sound_play(void) {}
 void warn_sound_play(void) {}
+void card_manage_success_sound_play(void) { assert(0 && "unexpected card enrollment"); }
+void card_manage_warn_sound_play(void) { assert(0 && "unexpected card management warning"); }
 enum language language_get(void) { return language_english; }
 void *font_str(STRING_ID id) { return "test"; }
 bool icon_init(icon *i, const position *p, const resource *r) { *i = (icon){0}; return true; }

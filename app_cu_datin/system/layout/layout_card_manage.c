@@ -56,7 +56,7 @@ static bool card_manage_tag_entry_enabled(void)
 
 static void card_manage_prompt_tag_error(void)
 {
-	warn_sound_play();
+	card_manage_warn_sound_play();
 	card_manage_prompt_show(CARD_MANAGE_STATUS_TAG_ERROR);
 }
 

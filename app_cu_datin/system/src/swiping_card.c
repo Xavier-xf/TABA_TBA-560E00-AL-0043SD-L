@@ -178,7 +178,7 @@ void swiping_card_event_detect(int card_fd_serial)
 			{
 				if (!card_manage_fill_tag_by_card_id(string_buf))
 				{
-					warn_sound_play();
+					card_manage_warn_sound_play();
 				}
 				ak_get_ostime(&SwipingCard.busy_time);
 				SwipingCard.mode = CARD_TAG_FILL_MODE;
@@ -216,7 +216,7 @@ void swiping_card_event_detect(int card_fd_serial)
 			{
 				if (!card_manage_fill_tag_by_card_id(string_buf))
 				{
-					warn_sound_play();
+					card_manage_warn_sound_play();
 				}
 				ak_get_ostime(&SwipingCard.busy_time);
 				SwipingCard.mode = CARD_TAG_FILL_MODE;
@@ -224,7 +224,7 @@ void swiping_card_event_detect(int card_fd_serial)
 			}
 			if (validity_check_card(string_buf) == true || validity_check_temp_card(string_buf) == true)
 			{
-				warn_sound_play();
+				card_manage_warn_sound_play();
 				ak_get_ostime(&SwipingCard.busy_time);
 				SwipingCard.mode = CARD_ADD_CARD_PROCESS_MODE;
 			}
@@ -233,11 +233,11 @@ void swiping_card_event_detect(int card_fd_serial)
 				if (save_card_id(string_buf) == true)
 				{
 					CardManageClass.room_card_info.room_card_num++;
-					swiping_card_sound_play();
+					card_manage_success_sound_play();
 				}
 				else
 				{
-					warn_sound_play();
+					card_manage_warn_sound_play();
 				}
 				ak_get_ostime(&SwipingCard.busy_time);
 				SwipingCard.mode = CARD_ADD_CARD_PROCESS_MODE;

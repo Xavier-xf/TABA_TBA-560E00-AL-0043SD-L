@@ -502,7 +502,8 @@ static void report(unsigned window)
     printf("[KDIAG] w=%u scan poll_us=%u gpio_err=%u reads=%u read_us=%u i2c_err=%u unknown=%u no_release=%u down=%u up=%u long=%u "
            "work_us=%u sleep_us=%u gpio_us=%u hold_drop=%u\n"
            "[KDIAG] w=%u ui post_us=%u depth=%u full=%u cleared=%u reset_slots=%u dispatched=%u queue_us=%u global_us=%u page_us=%u fb=%u idle=%u fb_err=%u wait_fb_us=%u fb_us=%u total_us=%u switch_us=%u slow_drop=%u\n"
-           "[KDIAG] w=%u audio mute_call=%u mute_card=%u req=%u lock_us=%u replaced=%u stopped=%u work=%u wake_us=%u open_us=%u open_err=%u send_ok=%u write_err=%u submitted=%u zero_len=%u short=%u reported=%u first_us=%u end=%u end_us=%u complete=%u interrupted=%u tail_cut=%u flush_ok=%u flush_err=%u\n",
+           "[KDIAG] w=%u audio mute_call=%u mute_card=%u req=%u lock_us=%u replaced=%u stopped=%u work=%u wake_us=%u open_us=%u open_err=%u send_ok=%u write_err=%u submitted=%u zero_len=%u short=%u reported=%u first_us=%u end=%u end_us=%u complete=%u interrupted=%u tail_cut=%u flush_ok=%u flush_err=%u "
+           "protected_prompt=%u yield_prompt=%u\n",
            window, m[KD_POLL_US], m[KD_GPIO_FAIL], m[KD_READ], m[KD_READ_US], m[KD_READ_FAIL],
            m[KD_UNKNOWN], m[KD_NO_RELEASE], m[KD_DOWN], m[KD_UP], m[KD_LONG],
            m[KD_SCAN_WORK_US], m[KD_SCAN_SLEEP_US], m[KD_GPIO_US], m[KD_HOLD_DROP],
@@ -514,7 +515,8 @@ static void report(unsigned window)
            m[KD_REPLACED], m[KD_STOPPED], m[KD_WORK], m[KD_WAKE_US], m[KD_OPEN_US],
            m[KD_OPEN_FAIL], m[KD_FRAME], m[KD_WRITE_FAIL], m[KD_SEND_BYTES], m[KD_ZERO_LEN],
            m[KD_SHORT], m[KD_BYTES], m[KD_FIRST_US], m[KD_END], m[KD_END_US],
-           m[KD_COMPLETE], m[KD_INTERRUPTED], m[KD_TAIL_CUT], m[KD_FLUSH], m[KD_FLUSH_FAIL]);
+           m[KD_COMPLETE], m[KD_INTERRUPTED], m[KD_TAIL_CUT], m[KD_FLUSH], m[KD_FLUSH_FAIL],
+           m[KD_PROTECTED_PROMPT], m[KD_YIELD_PROMPT]);
     if (m[KD_AO_OPEN] || m[KD_AO_UP] || m[KD_AO_DOWN] || m[KD_AO_REUSE] || m[KD_AO_OTHER] || m[KD_AO_FAIL])
         printf("[KDIAG] w=%u ao open=%u open_us=%u up_8_16=%u up_us=%u down_16_8=%u down_us=%u "
                "reuse=%u reuse_us=%u other=%u other_us=%u config_err=%u ao_lock_us=%u format_us=%u settings_us=%u\n",
@@ -558,7 +560,7 @@ void key_diag_start(int tone_index)
         return;
     }
     pthread_detach(thread);
-    puts("[KDIAG] TABA window=3s durations=max_us del_trace=v5 slow_ms=50/100/200 prompts_hz=16000");
+    puts("[KDIAG] TABA window=3s durations=max_us del_trace=v6 slow_ms=50/100/200 prompts_hz=16000");
     fflush(stdout);
 }
 #endif

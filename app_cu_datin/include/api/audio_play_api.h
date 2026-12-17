@@ -14,6 +14,15 @@ typedef struct
 
 bool audio_play_init(audio_info* pinfo,int num);
 
+enum audio_play_policy {
+	AUDIO_PLAY_NORMAL,
+	AUDIO_PLAY_CLICK,
+	AUDIO_PLAY_PROTECTED
+};
+
+/* Clicks yield to queued or active protected prompts. Other requests replace as usual. */
+void audio_play_with_policy(int index, int vol, void (*start_callback)(void),
+                            void (*finish_callback)(void), enum audio_play_policy policy);
 void audio_play(int index,int vol,void(*start_callback)(void),void(*finish_callback)(void));
 
 bool is_audio_play_ing(void);

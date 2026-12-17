@@ -15,6 +15,7 @@ extern unsigned char *rom_base_addres;
 
 struct play_request {
 	int index, volume;
+	enum audio_play_policy policy;
 	void (*start)(void);
 	void (*finish)(void);
 	struct key_trace *trace;
@@ -29,6 +30,7 @@ static ak_cond_t audio_play_cond;
 static ak_mutex_t audio_play_mutex = PTHREAD_MUTEX_INITIALIZER;
 static struct play_request pending = {.index = -1};
 static bool active, close_requested;
+static enum audio_play_policy active_policy;
 static audio_info *audio_play_info;
 static int audio_play_number;
 
@@ -328,6 +330,7 @@ static void *audio_play_task(void *arg)
 		struct play_request req = pending;
 		pending.index = -1;
 		pending.trace = NULL;
+		active_policy = req.policy;
 		active = true;
 		ak_thread_mutex_unlock(&audio_play_mutex);
 #if KEY_DIAG
@@ -382,10 +385,27 @@ bool audio_play_init(audio_info *pinfo, int num)
 
 void audio_play(int index, int vol, void (*start_callback)(void), void (*finish_callback)(void))
 {
+	audio_play_with_policy(index, vol, start_callback, finish_callback, AUDIO_PLAY_NORMAL);
+}
+
+void audio_play_with_policy(int index, int vol, void (*start_callback)(void),
+                            void (*finish_callback)(void), enum audio_play_policy policy)
+{
 	if(index < 0 || index >= audio_play_number) return;
 	KD_BEGIN(begin_us);
 	ak_thread_mutex_lock(&audio_play_mutex);
+	/* Check both sides of the worker handoff under the request lock. Never
+	 * enqueue a deferred click or signal the worker during a protected prompt. */
+	if(policy == AUDIO_PLAY_CLICK &&
+	   ((pending.index >= 0 && pending.policy == AUDIO_PLAY_PROTECTED) ||
+	    (active && !close_requested && active_policy == AUDIO_PLAY_PROTECTED)))
+	{
+		KD_INC(KD_YIELD_PROMPT);
+		ak_thread_mutex_unlock(&audio_play_mutex);
+		return;
+	}
 #if KEY_DIAG
+	if(policy == AUDIO_PLAY_PROTECTED) KD_INC(KD_PROTECTED_PROMPT);
 	if(index == key_diag_tone)
 	{
 		KD_INC(KD_REQUEST);
@@ -401,6 +421,7 @@ void audio_play(int index, int vol, void (*start_callback)(void), void (*finish_
 	pending.signal_us = key_diag_us();
 #endif
 	pending.index = index;
+	pending.policy = policy;
 	pending.volume = vol;
 	pending.start = start_callback;
 	pending.finish = finish_callback;

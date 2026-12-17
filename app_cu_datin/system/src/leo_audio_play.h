@@ -18,6 +18,8 @@ void touch_sound_num_play(enum ring_index index);
 extern void touch_sound_play(void);
 extern void warn_sound_play(void);
 extern void swiping_card_sound_play(void);
+extern void card_manage_success_sound_play(void);
+extern void card_manage_warn_sound_play(void);
 
 
 #endif
