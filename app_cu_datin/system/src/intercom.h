@@ -1,6 +1,8 @@
 #ifndef INTERCOM_H
 #define INTERCOM_H
 
+#include <stdbool.h>
+
 #define MONITOR_2MIN_TIMEOUT_MS 120000
 /************************************************************
 						CAN 总线指令集
@@ -50,7 +52,7 @@ typedef enum
 typedef void (*SendCanCmdCallback)(unsigned char cmd, unsigned char data1, unsigned char data2, unsigned char data3, unsigned char data4);
 typedef char (*ReceiveCanCmdCallback)(unsigned char *cmd, unsigned char *data1, unsigned char *data2, unsigned char *data3, unsigned char *data4);
 typedef void (*CallHomeCallback)(void);
-typedef void (*SetHomeIdCallback)(void);
+typedef bool (*SetHomeIdCallback)(unsigned char channel, unsigned int room);
 typedef void (*ReadHomeIdCallback)(void);
 
 typedef struct

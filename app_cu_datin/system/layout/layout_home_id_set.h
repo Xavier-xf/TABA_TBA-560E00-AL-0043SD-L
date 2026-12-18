@@ -66,8 +66,7 @@ typedef struct
 	ENUM_HOME_ID_SET_DIALOG_BOX cur_focus; // 当前焦点输入框：标识当前选中的M1-M4输入框（默认M1）
 	SET_HOME_ID_STATUS set_status;		   // 房号设置状态：记录最近一次设置操作的结果（成功/失败/已存在）
 	unsigned char show_id[4][4];		   // 输入框显示缓存：[输入框索引][数字位]，存储每个输入框的4位数字（如show_id[0][1]表示M1输入框第2位数字）
-	unsigned int set_id[4];				   // 输入框最终数值：存储每个输入框拼接后的完整房号（如M1输入1234则set_id[0]=1234）
-	unsigned char save_id_falg;			   // 待保存输入框标记：标识最后一次编辑、需要保存的输入框索引
+	unsigned int set_id[4];				   // 最近一次完整回读的四路房号，编辑和 ACK 不改变它
 	LAYER layer;						   // 当前界面图层：区分主图层/对话框图层，控制按键和显示逻辑
 	STR_WidgetDialogBox *selectDialog;	   // 确认对话框指针：指向房号已存在时的YES/NO对话框控件实例
 	SELECT select;						   // 对话框选中状态：标识当前选中YES/NO，用于UI高亮和确认操作

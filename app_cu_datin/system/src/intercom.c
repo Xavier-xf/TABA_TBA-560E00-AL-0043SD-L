@@ -140,26 +140,12 @@ static struct
 	unsigned char address;
 	unsigned char channel;
 	bool sent;
+	bool waiting_ack;
 	bool retried;
 	bool received;
 	unsigned int rooms[HOME_ID4];
 	uint32_t sent_ms;
 } home_read;
-
-static void intercom_ack_process(unsigned char data1)
-{
-	if (data1 != 0x00)
-		return;
-
-	pthread_mutex_lock(&home_read_lock);
-	if (Intercom.status == INT_SET_HOME_ID)
-	{
-		Intercom.status = INT_IDLE;
-		HomeIdSetClass.set_status = HOME_ID_SET_STATUS_SUCCESS;
-		intercom_business_finish_delay();
-	}
-	pthread_mutex_unlock(&home_read_lock);
-}
 
 static void home_read_send(void)
 {
@@ -168,18 +154,43 @@ static void home_read_send(void)
 	Intercom.send_cmd(CMD_READ_HOME_ID, home_read.channel, home_read.address, CMD_NULL, CMD_NULL);
 }
 
+// AA 00 不带地址、通道或房号。应答只触发回读，超时也只读，不重复写 Flash。
+static void home_read_begin_channels(void)
+{
+	if (home_read.waiting_ack && Intercom.status == INT_SET_HOME_ID)
+		Intercom.status = INT_IDLE;
+	home_read.waiting_ack = false;
+	home_read.channel = HOME_ID1;
+	home_read.retried = false;
+	home_read.received = false;
+	home_read_send();
+}
+
+static void intercom_ack_process(unsigned char data1)
+{
+	if (data1 != 0x00)
+		return;
+
+	pthread_mutex_lock(&home_read_lock);
+	if (home_read.waiting_ack)
+		home_read_begin_channels();
+	pthread_mutex_unlock(&home_read_lock);
+}
+
 static void home_read_finish(HOME_READ_STATUS status)
 {
 	home_read.status = status;
-	if (g_intercom_business_type == INTERCOM_BUSINESS_READ_HOME_ID)
+	if (g_intercom_business_type == INTERCOM_BUSINESS_READ_HOME_ID ||
+		g_intercom_business_type == INTERCOM_BUSINESS_SET_HOME_ID)
 		intercom_business_finish_delay();
 }
 
 void intercom_home_read_cancel(void)
 {
 	pthread_mutex_lock(&home_read_lock);
-	if (Intercom.status == INT_SET_HOME_ID)
+	if (home_read.waiting_ack && Intercom.status == INT_SET_HOME_ID)
 		Intercom.status = INT_IDLE;
+	home_read.waiting_ack = false;
 	if (home_read.status == HOME_READ_PENDING)
 		home_read_finish(HOME_READ_IDLE);
 	else
@@ -191,6 +202,11 @@ static void intercom_read_home_id(void)
 {
 	unsigned int number = HomeIdSetClass.branch_number;
 	pthread_mutex_lock(&home_read_lock);
+	if (home_read.status == HOME_READ_PENDING)
+	{
+		pthread_mutex_unlock(&home_read_lock);
+		return;
+	}
 	if (number < 1 || number > BRANCH_NUMBER_MAX)
 	{
 		home_read_finish(HOME_READ_ERROR);
@@ -200,8 +216,6 @@ static void intercom_read_home_id(void)
 	// 界面编号从 1 开始。四路读取、重试和写入共用本次选定的拨码地址。
 	home_read.address = number - 1;
 	home_read.status = HOME_READ_PENDING;
-	home_read.retried = false;
-	home_read.received = false;
 	// 退出后快速换地址时，先等上一条请求的应答窗口结束。
 	if (home_read.sent && (uint32_t)os_get_ms() - home_read.sent_ms < HOME_READ_TIMEOUT_MS)
 	{
@@ -209,8 +223,7 @@ static void intercom_read_home_id(void)
 	}
 	else
 	{
-		home_read.channel = HOME_ID1;
-		home_read_send();
+		home_read_begin_channels();
 	}
 	pthread_mutex_unlock(&home_read_lock);
 }
@@ -247,8 +260,7 @@ HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4])
 	{
 		if (!home_read.channel)
 		{
-			home_read.channel = HOME_ID1;
-			home_read_send();
+			home_read_begin_channels();
 		}
 		else if (!home_read.retried)
 		{
@@ -595,7 +607,8 @@ static char receive_can_cmd_decode(unsigned char *cmd, unsigned char *data1, uns
 			return -1;
 		received += n;
 	}
-	if (buf[length - 1] != CMD_END || (buf[0] == CMD_SEND_HOME_ID && length != 6))
+	if (buf[length - 1] != CMD_END || (buf[0] == CMD_SEND_HOME_ID && length != 6) ||
+		(buf[0] == CMD_ACK && length != 4))
 		return -1;
 	unsigned char check = length;
 	for (int i = 0; i < length - 2; ++i)
@@ -639,20 +652,26 @@ static void intercom_call_home_id(void)
 	}
 }
 
-static void intercom_set_home_id(void)
+static bool intercom_set_home_id(unsigned char channel, unsigned int room)
 {
+	if (channel < HOME_ID1 || channel > HOME_ID4 || !room || room > 9999)
+		return false;
 
-	unsigned char home = (unsigned char)HomeIdSetClass.cur_focus + 1;
-
-	unsigned char home_id_high = (HomeIdSetClass.set_id[HomeIdSetClass.cur_focus] >> 8) & 0xFF;
-	unsigned char home_id_low = HomeIdSetClass.set_id[HomeIdSetClass.cur_focus] & 0xFF;
 	pthread_mutex_lock(&home_read_lock);
-	if (home_read.status == HOME_READ_ONLINE)
+	if (home_read.status != HOME_READ_ONLINE || Intercom.status != INT_IDLE)
 	{
-		Intercom.status = INT_SET_HOME_ID;
-		Intercom.send_cmd(CMD_SET_HOME_ID, home, home_id_high, home_id_low, home_read.address);
+		pthread_mutex_unlock(&home_read_lock);
+		return false;
 	}
+	// 使用刚读完的分支器地址，等待应答期间不接受任何 B7。
+	home_read.status = HOME_READ_PENDING;
+	home_read.channel = 0;
+	home_read.waiting_ack = true;
+	home_read.sent_ms = os_get_ms();
+	Intercom.status = INT_SET_HOME_ID;
+	Intercom.send_cmd(CMD_SET_HOME_ID, channel, room >> 8, room & 0xff, home_read.address);
 	pthread_mutex_unlock(&home_read_lock);
+	return true;
 }
 
 STR_IntercomClass Intercom = {

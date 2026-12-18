@@ -14,6 +14,7 @@ layout layout_settings;
 static const layout *page;
 static void (*keys[KEY_INDEX_TOTAL])(void);
 static unsigned long long now;
+static int written_channel, written_room, logo_visible;
 static int count, saves, exits, reads, writes, beats;
 static unsigned char rx[16], channel, address;
 static int remaining, expected_address, guard_number;
@@ -33,10 +34,11 @@ int uart_put(char *bytes, int len)
         channel = b[3];
         address = b[4];
     } else {
-        assert(len == 9 && b[2] == CMD_SET_HOME_ID && b[3] == HOME_ID1);
+        assert(len == 9 && b[2] == CMD_SET_HOME_ID && b[3] >= HOME_ID1 && b[3] <= HOME_ID4);
         assert(b[6] == expected_address && b[6] == address);
         assert(Intercom.status == INT_SET_HOME_ID);
-        assert((b[4] * 256 + b[5]) == (writes < 2 ? 7 : 765));
+        written_channel = b[3];
+        written_room = b[4] * 256 + b[5];
         writes++;
     }
     return len;
@@ -124,12 +126,199 @@ static void expect_locked(void)
     }
 }
 
-int main(void)
+static void check_slot(int slot, unsigned int room)
+{
+    STR_WidgetDialogBox *box = HomeIdSetClass.dialog_box[slot];
+    char expected[12];
+    snprintf(expected, sizeof(expected), "%u", room);
+    assert(HomeIdSetClass.set_id[slot] == room);
+    assert(!box->cursor.index && !strcmp(box->font.string1, expected));
+    for (int i = 0; i < 4; ++i) assert(!HomeIdSetClass.show_id[slot][i]);
+}
+
+static void read_four(int m1, int m2, int m3, int m4)
+{
+    int rooms[] = {m1, m2, m3, m4};
+    int before = saves;
+    for (int i = 0; i < 4; ++i) {
+        assert(channel == i + 1);
+        reply(i + 1, rooms[i]);
+        if (i < 3) tick(31);
+        assert(saves == before && HomeIdSetClass.set_status != HOME_ID_SET_STATUS_SUCCESS);
+    }
+    tick(31);
+    for (int i = 0; i < 4; ++i) check_slot(i, rooms[i]);
+    assert(!strcmp(status, "Online") && !*retry);
+}
+
+static void test_room_save(void)
+{
+    enter(3);
+    read_four(9, 10, 11, 12);
+    assert(saves == 1 && count == 4);
+    /* T08: reject a duplicate, restore the confirmed number even on quick navigation. */
+    type_digits("10");
+    keys[KEY_INDEX_POUND]();
+    tick(31);
+    assert(!writes && HomeIdSetClass.cur_focus == 0);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_EXISTED);
+    keys[KEY_INDEX_DOWN]();
+    check_slot(0, 9);
+    assert(HomeIdSetClass.cur_focus == 1);
+    keys[KEY_INDEX_UP]();
+    type_digits("0000");
+    keys[KEY_INDEX_UP]();
+    check_slot(0, 9);
+    assert(!writes && HomeIdSetClass.cur_focus == 0);
+    type_digits("009"); /* unchanged */
+    keys[KEY_INDEX_UP]();
+    check_slot(0, 9);
+    assert(!writes && HomeIdSetClass.cur_focus == 3);
+    type_digits("1");
+    keys[KEY_INDEX_STAR]();
+    keys[KEY_INDEX_DOWN]();
+    check_slot(3, 12);
+    assert(!writes && HomeIdSetClass.cur_focus == 0);
+
+    /* T09: no second write or focus change until the first readback is complete. */
+    type_digits("95");
+    keys[KEY_INDEX_POUND]();
+    assert(writes == 1 && written_channel == 1 && written_room == 95);
+    int before = reads;
+    type_digits("97");
+    keys[KEY_INDEX_POUND]();
+    keys[KEY_INDEX_DOWN]();
+    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_RING]();
+    reply(1, 95);
+    receive((unsigned char[]){CMD_START, 5, CMD_ACK, 0, 0, 175, CMD_END}, 7);
+    tick(299);
+    assert(reads == before && writes == 1 && HomeIdSetClass.cur_focus == 0);
+    assert(HomeIdSetClass.set_id[0] == 9 && UserData.home_id[0] == 9);
+    acknowledge_write();
+    acknowledge_write();
+    assert(reads == before + 1 && writes == 1);
+    read_four(95, 10, 11, 12);
+    assert(HomeIdSetClass.cur_focus == 1 && saves == 2 && UserData.home_id[0] == 95);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_SUCCESS);
+    type_digits("97"); /* success prompt still visible */
+    keys[KEY_INDEX_POUND]();
+    assert(writes == 2 && written_channel == 2 && written_room == 97);
+    before = reads;
+    tick(300); /* lost ACK: read back without repeating B1 */
+    acknowledge_write();
+    assert(reads == before + 1 && writes == 2);
+    read_four(95, 97, 11, 12);
+    assert(HomeIdSetClass.cur_focus == 2 && saves == 3 && UserData.home_id[1] == 97);
+    assert(UserData.home_id[0] == 95 && count == 4);
+    for (int i = 0; i < 31; ++i) tick(31);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
+    type_digits("02558"); /* four digit limit and 0xff low byte */
+    keys[KEY_INDEX_UP]();
+    assert(writes == 3 && written_channel == 3 && written_room == 255);
+    acknowledge_write();
+    read_four(95, 97, 11, 12); /* ACK, but old value */
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_FAIL);
+    assert(HomeIdSetClass.cur_focus == 2 && saves == 3 && UserData.home_id[2] == 11);
+    type_digits("255");
+    keys[KEY_INDEX_UP]();
+    acknowledge_write();
+    read_four(95, 97, 255, 12);
+    assert(writes == 4 && HomeIdSetClass.cur_focus == 1 && saves == 4);
+
+    /* T10: no reply, then a partial reply. Retry is read-only. */
+    keys[KEY_INDEX_UP]();
+    type_digits("94");
+    keys[KEY_INDEX_POUND]();
+    tick(300); tick(300); tick(300); tick(5000);
+    assert(!strcmp(status, "Offline") && *retry && Intercom.status == INT_IDLE);
+    assert(writes == 5 && saves == 4 && HomeIdSetClass.cur_focus == 0);
+    check_slot(0, 95);
+    acknowledge_write();
+    keys[KEY_INDEX_POUND]();
+    reply(1, 94);
+    tick(300); tick(300);
+    assert(!strcmp(status, "Read Error") && *retry && writes == 5 && saves == 4);
+    check_slot(0, 95);
+    keys[KEY_INDEX_RING]();
+    read_four(94, 97, 255, 12);
+    assert(writes == 5 && count == 4 && saves == 5 && UserData.home_id[0] == 94);
+
+    /* A known number outside this board still requires explicit confirmation. */
+    UserData.home_id[count++] = 777;
+    assert(HomeIdSetClass.cur_focus == 1 && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_SUCCESS);
+    type_digits("777");
+    keys[KEY_INDEX_UP]();
+    assert(HomeIdSetClass.layer == LAYER_DIALOG && !logo_visible);
+    type_digits("3");
+    keys[KEY_INDEX_STAR]();
+    assert(logo_visible && HomeIdSetClass.layer == LAYER_MAIN && writes == 5);
+    check_slot(1, 97);
+    type_digits("777");
+    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_DOWN](); /* NO */
+    keys[KEY_INDEX_POUND]();
+    assert(logo_visible && HomeIdSetClass.cur_focus == 1 && writes == 5);
+    check_slot(1, 97);
+    type_digits("777");
+    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_POUND](); /* YES */
+    assert(logo_visible && writes == 6 && written_channel == 2 && written_room == 777);
+    acknowledge_write();
+    read_four(94, 777, 255, 12);
+    assert(saves == 6 && count == 4 && HomeIdSetClass.cur_focus == 0);
+    for (int i = 0; i < count; ++i) assert(UserData.home_id[i] != 97);
+    type_digits("333");
+    keys[KEY_INDEX_POUND]();
+    keys[KEY_INDEX_STAR](); /* cancel while awaiting ACK */
+    before = reads;
+    acknowledge_write();
+    assert(page == &layout_OutPUT && Intercom.status == INT_IDLE && reads == before && saves == 6);
+    /* Re-entry, recovery without a write and an unexpected third value. */
+    now += 500;
+    enter(3);
+    read_four(94, 777, 255, 12);
+    assert(count == 4 && saves == 6);
+    type_digits("93");
+    keys[KEY_INDEX_DOWN]();
+    tick(300); tick(300); tick(300);
+    assert(!strcmp(status, "Offline") && *retry);
+    keys[KEY_INDEX_POUND]();
+    read_four(94, 777, 255, 12);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_FAIL && HomeIdSetClass.cur_focus == 0);
+    assert(saves == 6 && writes == 8 && UserData.home_id[0] == 94);
+    type_digits("93");
+    keys[KEY_INDEX_DOWN]();
+    acknowledge_write();
+    read_four(96, 777, 255, 12);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_FAIL && HomeIdSetClass.cur_focus == 0);
+    assert(saves == 7 && writes == 9 && UserData.home_id[0] == 96);
+    /* Editing must not take over an ongoing call or use a corrupt index. */
+    Intercom.status = INT_TALK;
+    type_digits("91");
+    keys[KEY_INDEX_POUND]();
+    assert(Intercom.status == INT_TALK && writes == 9);
+    check_slot(0, 96);
+    Intercom.status = INT_IDLE;
+    count = sizeof(UserData.home_id) / sizeof(UserData.home_id[0]) + 1;
+    type_digits("91");
+    keys[KEY_INDEX_DOWN]();
+    acknowledge_write();
+    read_four(91, 777, 255, 12);
+    assert(writes == 10 && saves == 7 && HomeIdSetClass.cur_focus == 1);
+    puts("PASS: T08/T09/T10 validation, readback, quick edits, timeout, retry, confirmation and cancellation");
+}
+
+int main(int argc, char **argv)
 {
     layout_OutPUT.init();
     layout_home_id_set.init();
     page = &layout_OutPUT;
     page->enter();
+    if (argc > 1 && !strcmp(argv[1], "--save")) {
+        test_room_save();
+        return 0;
+    }
     type_digits("0");
     assert(!OutPUTClass.dialog_box[0]->cursor.index);
     reject_number("");
@@ -160,7 +349,7 @@ int main(void)
     assert(!beats);
     tick(300);
     assert(!strcmp(status, "Offline") && !strcmp(retry, "OK: Retry"));
-    Intercom.set_id();
+    assert(!Intercom.set_id(HOME_ID1, 7));
     assert(!writes && Intercom.status != INT_SET_HOME_ID);
     reply(1, 23);
     expect_locked();
@@ -203,12 +392,12 @@ int main(void)
     assert(!writes && HomeIdSetClass.cur_focus == 0);
     keys[KEY_INDEX_7]();
     keys[KEY_INDEX_POUND]();
-    assert(writes == 1);
+    assert(writes == 1 && written_channel == 1 && written_room == 7);
     keys[KEY_INDEX_RING]();
     acknowledge_write();
     tick(300);
     assert(!strcmp(status, "Reading...") && saves == 1 && channel == 1);
-    expect_locked();
+    assert(HomeIdSetClass.cur_focus == 0 && HomeIdSetClass.set_id[0] == 9);
     keys[KEY_INDEX_STAR]();
     assert(exits == 1);
     int before = reads;
@@ -252,6 +441,8 @@ int main(void)
     assert(writes == 2 && saves == 2 && UserData.home_id[0] == 9);
     acknowledge_write();
     tick(31);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE && saves == 2);
+    read_four(7, 10, 11, 12);
     assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_SUCCESS);
     assert(UserData.home_id[0] == 7 && count == 8 && saves == 3);
     acknowledge_write(); /* duplicate ACK must not commit the same edit twice */
@@ -282,7 +473,7 @@ int main(void)
         int old_writes = writes;
         type_digits("765");
         keys[KEY_INDEX_POUND]();
-        assert(writes == old_writes + 1);
+        assert(writes == old_writes + 1 && written_channel == 1 && written_room == 765);
         keys[KEY_INDEX_STAR]();
     }
     puts("PASS: branch 1..128 display/read/write, invalid numbers, guard, retry, offline, incomplete, stale replies, logo bounds and X behavior");
@@ -324,7 +515,10 @@ bool gui_erase(const position *p, unsigned int c)
 {
     if (page != &layout_home_id_set) return true;
     /* The TABA image starts at row 193. No read, retry or edit may clear it. */
-    assert(p->point.y + p->vector.height <= 193);
+    if (p->point.y == 151 && p->vector.height == 84 && p->vector.width == 480)
+        logo_visible = 0; /* the confirmation dialog temporarily covers the logo */
+    else
+        assert(p->point.y + p->vector.height <= 193);
     if (*retry && p->point.x <= retry_area.point.x && p->point.y <= retry_area.point.y &&
         p->point.x + p->vector.width >= retry_area.point.x + retry_area.vector.width &&
         p->point.y + p->vector.height >= retry_area.point.y + retry_area.vector.height)
@@ -336,7 +530,7 @@ bool icon_init(icon *i, const position *p, const resource *r) { *i = (icon){.pos
 bool icon_display(const icon *i) { return true; }
 bool draw_rect(const position *p, unsigned int c) { return true; }
 enum language language_get(void) { return lang; }
-void taba_btn_display(void) {}
+void taba_btn_display(void) { logo_visible = 1; }
 void user_data_save(void) { saves++; }
 int get_int_conf(enum sys_conf key) { assert(key == SET_HOME_ID_INDEX); return count; }
 int set_int_conf(enum sys_conf key, int value)

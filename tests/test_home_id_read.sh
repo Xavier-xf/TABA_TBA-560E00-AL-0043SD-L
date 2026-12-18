@@ -14,4 +14,4 @@ trap 'rm -f "$bin"' EXIT
     "$app/system/src/intercom.c" "$app/system/src/dialog_box.c" \
     "$app/system/layout/language.c" "$app/system/layout/layout_OutPUT.c" \
     "$app/system/layout/layout_home_id_set.c" -o "$bin"
-"$bin"
+"$bin" "$@"
