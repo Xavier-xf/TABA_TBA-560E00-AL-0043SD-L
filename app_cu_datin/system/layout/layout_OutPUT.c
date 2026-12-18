@@ -232,7 +232,9 @@ static void output_input_add_number(unsigned char number)
         // 根据输入框类型，保存数字到对应数组
         if (cur_dialog == ENUM_OUTPUT_DIALOG_BOX1)
         {
-            // 输入框1：保存到分支器序号
+            // 分支器从 1 开始，保留 10、100 等编号中的 0。
+            if (index == 0 && number == 0)
+                return;
             OutPUTClass.auth_info.brancher_seq[index] = number;
         }
         else
@@ -262,94 +264,18 @@ static void output_input_del_number(void)
         OutPUTClass.widget_show.dialog_box();
     }
 }
-static int cal_culate_brancher_id(void)
+// 只取光标前的有效数字，退格或重新进入后忽略上次输入的尾数。
+static int output_input_number(void)
 {
-    // 健壮性检查
-    if (OutPUTClass.auth_info.brancher_seq == NULL)
-    {
-        return -1;
-    }
-
-    // 核心计算逻辑
-    int brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
-                      OutPUTClass.auth_info.brancher_seq[1] * 10 +
-                      OutPUTClass.auth_info.brancher_seq[2] * 1;
-
-    return brancher_id;
-}
-static bool validity_check_brancher_id(void)
-{
-    unsigned int brancher_seq; // 对应输入的那个 四位数 [千 百 十 个]
-    brancher_seq = cal_culate_brancher_id();
-
-    /* 这里的 home id 同时又是输入的数字 */
-
-    if (brancher_seq >= 0 && brancher_seq < 128)
-    {
-        LOG_WHITE("return true\n");
-        return true;
-    }
-    return false;
-}
-static int cal_culate_admin_id(void)
-{
-    // 健壮性检查
-    if (OutPUTClass.auth_info.admin_id == NULL)
-    {
-        return -1;
-    }
-
-    // 核心计算逻辑
-    int admin_id = OutPUTClass.auth_info.admin_id[0] * 1000 +
-                   OutPUTClass.auth_info.admin_id[1] * 100 +
-                   OutPUTClass.auth_info.admin_id[2] * 10 +
-                   OutPUTClass.auth_info.admin_id[3];
-
-    return admin_id;
-}
-
-static bool validity_check_unit_admin(void)
-{
-    unsigned int admin_id; // 对应输入的那个 四位数 [千 百 十 个]
-    admin_id = cal_culate_admin_id();
-
-    /* 这里的 home id 同时又是输入的数字 */
-
-    if (admin_id > 0 && admin_id < USER_CARD_TOTAL / 10)
-    {
-        LOG_WHITE("return true\n");
-        return true;
-    }
-    return false;
-}
-static void OutPUT_home_id_adjust(void)
-{
-    unsigned char i, j;
-    unsigned char index = OutPUTClass.dialog_box[OutPUTClass.cur_focus.dialog_box]->cursor.index;
-    unsigned char max_index = OutPUTClass.dialog_box[OutPUTClass.cur_focus.dialog_box]->cursor.max_index;
-    LOG_WHITE("index %d,max_index %d\n", index, max_index);
-    for (i = index; i <= max_index; i++)
-    {
-        for (j = max_index; j > 0; j--)
-        {
-            if (OutPUTClass.cur_focus.dialog_box == ENUM_OUTPUT_DIALOG_BOX1)
-            {
-                OutPUTClass.auth_info.brancher_seq[j] = OutPUTClass.auth_info.brancher_seq[j - 1];
-            }
-            else
-            {
-                OutPUTClass.auth_info.admin_id[j] = OutPUTClass.auth_info.admin_id[j - 1];
-            }
-        }
-        if (OutPUTClass.cur_focus.dialog_box == ENUM_OUTPUT_DIALOG_BOX1)
-        {
-            OutPUTClass.auth_info.brancher_seq[0] = 0;
-        }
-        else
-        {
-            OutPUTClass.auth_info.admin_id[0] = 0;
-        }
-    }
+    ENUM_OUTPUT_DIALOG_BOX dialog = OutPUTClass.cur_focus.dialog_box;
+    const unsigned char *digits = dialog == ENUM_OUTPUT_DIALOG_BOX1
+                                      ? OutPUTClass.auth_info.brancher_seq
+                                      : OutPUTClass.auth_info.admin_id;
+    unsigned char count = OutPUTClass.dialog_box[dialog]->cursor.index;
+    int number = 0;
+    for (unsigned char i = 0; i < count; ++i)
+        number = number * 10 + digits[i];
+    return number;
 }
 
 static void goto_next_output_focus(void)
@@ -422,37 +348,33 @@ static void output_key_ring_up(void)
 {
     if (OutPUTClass.cur_focus.status != OUTPUT_STATUS_NONE)
         return;
+    int number = output_input_number();
     switch (OutPUTClass.cur_focus.main)
     {
     case OUPUT_OUT_FOCUS:
-        OutPUT_home_id_adjust();
-        if (cal_culate_brancher_id() == OUTPUT_ADMIN_ID_SET)
+        if (number == OUTPUT_ADMIN_ID_SET)
         {
             ouput_dialog_clear(ENUM_OUTPUT_DIALOG_BOX1);
             output_key_down_up();
             OutPUTClass.cur_focus.dialog_box = ENUM_OUTPUT_DIALOG_BOX2;
         }
+        else if (number >= 1 && number <= BRANCH_NUMBER_MAX)
+        {
+            HomeIdSetClass.branch_number = number;
+            os_layout_goto(&layout_home_id_set);
+        }
         else
         {
-            if (validity_check_brancher_id() == true)
-            {
-                os_layout_goto(&layout_home_id_set);
-            }
-            else
-            {
-                ouput_dialog_clear(ENUM_OUTPUT_DIALOG_BOX1);
-                gui_erase(&OutPUTClass.dialog_box[OutPUTClass.cur_focus.dialog_box]->box.pos, 0XFF20428A);
-                OutPUTClass.widget_show.dialog_box();
-                OutPUTClass.cur_focus.status = OUTPUT_STATUS_ERROR;
-            }
+            ouput_dialog_clear(ENUM_OUTPUT_DIALOG_BOX1);
+            gui_erase(&OutPUTClass.dialog_box[ENUM_OUTPUT_DIALOG_BOX1]->box.pos, 0XFF20428A);
+            OutPUTClass.widget_show.dialog_box();
+            OutPUTClass.cur_focus.status = OUTPUT_STATUS_ERROR;
         }
-
         break;
     case OUPUT_UNIT_FOCUS:
-        OutPUT_home_id_adjust();
-        if (validity_check_unit_admin() == true)
+        if (number > 0 && number < USER_CARD_TOTAL / 10)
         {
-            if (set_int_conf(ADMIN_CALL_NUMBER, cal_culate_admin_id()) == 0)
+            if (set_int_conf(ADMIN_CALL_NUMBER, number) == 0)
             {
                 LOG_WHITE("设置成功\n");
                 OutPUTClass.cur_focus.status = OUTPUT_STATUS_SUCCESS;

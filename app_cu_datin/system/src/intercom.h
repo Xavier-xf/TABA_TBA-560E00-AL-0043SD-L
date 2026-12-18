@@ -65,6 +65,17 @@ typedef struct
 
 extern STR_IntercomClass Intercom;
 
+typedef enum
+{
+	HOME_READ_IDLE,
+	HOME_READ_PENDING,
+	HOME_READ_ONLINE,
+	HOME_READ_OFFLINE,
+	HOME_READ_ERROR
+} HOME_READ_STATUS;
+
+extern HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4]);
+extern void intercom_home_read_cancel(void);
 extern void intercom_event_detect(void);
 
 #endif

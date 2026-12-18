@@ -28,6 +28,8 @@ static void home_id_set_status_prompt_close(void);
 
 static bool home_id_replace_on_next_input[HOME_ID_SET_TOTAL_DIALOG_BOX] = {false};
 static bool home_id_input_dirty[HOME_ID_SET_TOTAL_DIALOG_BOX] = {false};
+static HOME_READ_STATUS read_status = HOME_READ_IDLE;
+static void home_id_read_start(void);
 static char home_id_set_status_show_count = 0;
 static int home_id_set_status_redisplay_flag = 0;
 
@@ -39,10 +41,7 @@ static void OUT_font_display(void)
 	text_init(&system_set, &pos, 26);
 	system_set.align = LEFT_TOP;
 
-	int brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
-					  OutPUTClass.auth_info.brancher_seq[1] * 10 +
-					  OutPUTClass.auth_info.brancher_seq[2] * 1;
-	sprintf(string, "%s   %d", (char *)font_str(STR_HOME_ID_OUT_ID), brancher_id);
+	snprintf(string, sizeof(string), "%s   %d", (char *)font_str(STR_HOME_ID_OUT_ID), HomeIdSetClass.branch_number);
 	text_display(&system_set, string);
 }
 
@@ -418,6 +417,9 @@ static void home_id_set_input_number_display(void)
  *********************************************************************************************************/
 static void home_id_set_add_number(unsigned char number)
 {
+	if (read_status != HOME_READ_ONLINE)
+		return;
+
 	home_id_set_prepare_input_replace();
 
 	unsigned char index = HomeIdSetClass.dialog_box[HomeIdSetClass.cur_focus]->cursor.index;
@@ -886,7 +888,6 @@ static bool set_home_id_number(void)
 	}
 
 	Intercom.set_id();
-	Intercom.status = INT_SET_HOME_ID;
 	return true;
 }
 
@@ -931,6 +932,9 @@ static void refreshSelectDialog(void)
  *********************************************************************************************************/
 static void home_id_set_key_up_up(void)
 {
+	if (read_status != HOME_READ_ONLINE)
+		return;
+
 	switch (HomeIdSetClass.layer)
 	{
 	case LAYER_MAIN:
@@ -970,6 +974,9 @@ static void home_id_set_key_up_up(void)
  *********************************************************************************************************/
 static void home_id_set_key_down_up(void)
 {
+	if (read_status != HOME_READ_ONLINE)
+		return;
+
 	switch (HomeIdSetClass.layer)
 	{
 	case LAYER_MAIN:
@@ -1031,6 +1038,13 @@ static void home_id_set_key_star_up(void)
  *********************************************************************************************************/
 static void home_id_set_key_ring_up(void)
 {
+	if (read_status != HOME_READ_ONLINE)
+	{
+		if (read_status == HOME_READ_OFFLINE || read_status == HOME_READ_ERROR)
+			home_id_read_start();
+		return;
+	}
+
 	switch (HomeIdSetClass.layer)
 	{
 	case LAYER_MAIN:
@@ -1055,7 +1069,6 @@ static void home_id_set_key_ring_up(void)
 		{
 			LOG_WHITE("SELECT_YES\n");
 			Intercom.set_id();
-			Intercom.status = INT_SET_HOME_ID;
 		}
 		else
 		{
@@ -1086,8 +1099,8 @@ static void home_id_set_key_ring_up(void)
  *********************************************************************************************************/
 static void home_id_read_key_pound_up(void)
 {
-	Intercom.read_id();
-	home_id_set_dialog_display();
+	if (HomeIdSetClass.layer == LAYER_MAIN && read_status != HOME_READ_PENDING)
+		home_id_read_start();
 }
 
 /*********************************************************************************************************
@@ -1103,6 +1116,7 @@ void set_home_id_init(void)
 
 	HomeIdSetClass.layer = LAYER_MAIN;
 	HomeIdSetClass.select = SELECT_YES;
+	HomeIdSetClass.set_status = HOME_ID_SET_STATUS_NONE;
 	home_id_set_status_show_count = 0;
 	home_id_set_status_redisplay_flag = 0;
 
@@ -1328,38 +1342,95 @@ static void layout_home_id_set_init(void)
 	home_id_set_m4_dialog_box_init();
 }
 
-/*********************************************************************************************************
- * 函 数 名 : layout_home_id_set_enter
- * 功能说明 : 进入房号设置布局的入口函数
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 显示控件+注册按键+发送读房号指令+初始化显示+初始化确认框
- *********************************************************************************************************/
+static void home_id_read_status_display(void)
+{
+	// 状态和重试提示只刷新顶栏，避免擦到下方从 y=193 开始的 TABA 图标。
+	position header = {{190, 15}, {282, 40}};
+	position status = {{190, 15}, {184, 40}};
+	text label;
+	gui_erase(&header, 0x00);
+	if (read_status == HOME_READ_PENDING || read_status == HOME_READ_ONLINE)
+	{
+		text_init(&label, &status, 22);
+		text_display(&label, font_str(read_status == HOME_READ_PENDING ? STR_BRANCH_READING : STR_BRANCH_ONLINE));
+	}
+	else
+	{
+		// 读取失败时不能保存，右侧可用于显示重试提示。
+		position retry = {{322, 15}, {150, 40}};
+		status.vector.width = retry.point.x - status.point.x;
+		text_init(&label, &status, 22);
+		label.font_color = 0xFFFED606;
+		text_display(&label, font_str(read_status == HOME_READ_OFFLINE ? STR_BRANCH_OFFLINE : STR_BRANCH_READ_ERROR));
+		text_init(&label, &retry, 20);
+		text_display(&label, font_str(STR_BRANCH_RETRY));
+	}
+}
+
+static void home_id_read_start(void)
+{
+	intercom_home_read_cancel();
+	set_home_id_init();
+	home_id_set_status_font_erase();
+	read_status = HOME_READ_PENDING;
+	home_id_read_status_display();
+	KD_STAGE(KD_WIDGET, HomeIdSetClass.widget_show.dialog_box());
+	KD_STAGE(KD_COMMAND, Intercom.read_id());
+}
+
+// 保留原有的本地房号登记规则，读全后只落盘一次。
+static void home_id_register_rooms(void)
+{
+	int count = get_int_conf(SET_HOME_ID_INDEX);
+	int limit = sizeof(UserData.home_id) / sizeof(UserData.home_id[0]);
+	if (count < 0 || count >= limit)
+		return;
+
+	int end = count;
+	for (int i = 0; i < HOME_ID_SET_TOTAL_DIALOG_BOX && end < limit; ++i)
+	{
+		int room = HomeIdSetClass.set_id[i];
+		int j = 0;
+		while (j < end && UserData.home_id[j] != room)
+			j++;
+		if (room > 0 && j == end)
+			UserData.home_id[end++] = room;
+	}
+	if (end != count)
+	{
+		user_data_save();
+		set_int_conf(SET_HOME_ID_INDEX, end);
+	}
+}
+
+static void home_id_read_update(void)
+{
+	read_status = intercom_home_read_poll(HomeIdSetClass.set_id);
+	if (read_status == HOME_READ_PENDING)
+		return;
+
+	home_id_read_status_display();
+	if (read_status != HOME_READ_ONLINE)
+		return;
+
+	home_id_register_rooms();
+	for (int i = 0; i < HOME_ID_SET_TOTAL_DIALOG_BOX; i++)
+	{
+		snprintf(HomeIdSetClass.dialog_box[i]->font.string1, 10, "%u", HomeIdSetClass.set_id[i]);
+		home_id_replace_on_next_input[i] = (HomeIdSetClass.dialog_box[i]->font.string1[0] != '\0');
+	}
+	home_id_set_dialog_display();
+	display_current_home_id_set_focus();
+}
+
 static void layout_home_id_set_enter(void)
 {
 	LOG_WHITE("enter layout home id set \n\r");
 	KD_STAGE(KD_ICON, HomeIdSetClass.widget_show.icon());
 	KD_STAGE(KD_FONT, HomeIdSetClass.widget_show.font());
-	KD_STAGE(KD_WIDGET, HomeIdSetClass.widget_show.dialog_box());
-	KD_STAGE(KD_WIDGET, HomeIdSetClass.widget_show.focus());
-	HomeIdSetClass.key_register();
-
-	LOG_WHITE("read id \n");
-	if (Intercom.read_id != NULL)
-	{
-		LOG_WHITE("send CMD_READ_HOME_ID \n ");
-		unsigned char brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
-									OutPUTClass.auth_info.brancher_seq[1] * 10 +
-									OutPUTClass.auth_info.brancher_seq[2] * 1;
-		KD_STAGE(KD_COMMAND, Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID1, brancher_id, CMD_NULL, CMD_NULL));
-	}
-
-	LOG_WHITE("dialog display \n");
-	KD_STAGE(KD_WIDGET, home_id_set_dialog_display());
-	clear_current_show_home_id();
-	home_id_replace_on_next_input[HomeIdSetClass.cur_focus] = false;
 	selectDialog_init();
-	display_current_home_id_set_focus();
+	HomeIdSetClass.key_register();
+	home_id_read_start();
 }
 
 /*********************************************************************************************************
@@ -1372,6 +1443,8 @@ static void layout_home_id_set_enter(void)
 static void layout_home_id_set_quit(void)
 {
 	LOG_WHITE(">>> quit layout home id set \n\r");
+	intercom_home_read_cancel();
+	read_status = HOME_READ_IDLE;
 	set_home_id_init();
 	HomeIdSetClass.cur_focus = HOME_ID_SET_M1_DIALOG_BOX;
 }
@@ -1452,6 +1525,11 @@ static void save_set_home_id(void)
  *********************************************************************************************************/
 static void layout_home_id_set_timer(void)
 {
+	if (read_status == HOME_READ_PENDING)
+		home_id_read_update();
+	if (read_status != HOME_READ_ONLINE)
+		return;
+
 	if (HomeIdSetClass.set_status != HOME_ID_SET_STATUS_NONE)
 	{
 		if (home_id_set_status_show_count == 0)
@@ -1501,18 +1579,6 @@ static void layout_home_id_set_timer(void)
 			}
 		}
 	}
-	if (HomeIdSetClass.read_id_show == READ_HOME_ID_SHOW)
-	{
-		unsigned int i;
-		HomeIdSetClass.read_id_show = READ_HOME_ID_HIDE;
-		for (i = 0; i < 4; i++)
-		{
-			widget_dialog_box_display(HomeIdSetClass.dialog_box[i]);
-			home_id_replace_on_next_input[i] =
-				(HomeIdSetClass.dialog_box[i]->font.string1[0] != '\0');
-		}
-		display_current_home_id_set_focus();
-	}
 }
 
 // M1-M4房号输入框对话框实例
@@ -1539,13 +1605,13 @@ STR_HomeIdSetClass HomeIdSetClass = {
 	home_id_set_key_register,
 	HOME_ID_SET_M1_DIALOG_BOX,
 	HOME_ID_SET_STATUS_NONE,
-	READ_HOME_ID_HIDE,
 	{{0}, {0}},
 	{0},
 	0,
 	LAYER_MAIN,
 	&selectDialogBox,
 	SELECT_YES,
+	0,
 };
 
 // 房号设置布局实例（UI生命周期管理）

@@ -2,6 +2,7 @@
 #include "uart.h"
 #include "layout_base.h"
 #include "gpio_control.h"
+#include <stdint.h>
 #include "string.h"
 typedef enum
 {
@@ -130,94 +131,140 @@ static void intercom_monitor_end_process(void)
 	whichAway = FROM_NONE;
 }
 
+// B7 只带通道和房号。串口线程收帧，页面定时器取整组结果，禁止逐帧写 UI。
+#define HOME_READ_TIMEOUT_MS 300
+static pthread_mutex_t home_read_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct
+{
+	HOME_READ_STATUS status;
+	unsigned char address;
+	unsigned char channel;
+	bool sent;
+	bool retried;
+	bool received;
+	unsigned int rooms[HOME_ID4];
+	uint32_t sent_ms;
+} home_read;
+
 static void intercom_ack_process(unsigned char data1)
 {
-	if (data1 == 0x01)
-	{
+	if (data1 != 0x00)
 		return;
-	}
+
+	pthread_mutex_lock(&home_read_lock);
 	if (Intercom.status == INT_SET_HOME_ID)
 	{
+		Intercom.status = INT_IDLE;
 		HomeIdSetClass.set_status = HOME_ID_SET_STATUS_SUCCESS;
 		intercom_business_finish_delay();
 	}
+	pthread_mutex_unlock(&home_read_lock);
 }
 
-static bool room_number_exist(unsigned int room)
+static void home_read_send(void)
 {
-	unsigned int i = 0;
-	for (i = 0; i < get_int_conf(SET_HOME_ID_INDEX); i++)
-	{
-		if (UserData.home_id[i] == room)
-		{
-			return false;
-		}
-	}
-	return true; // 这个数字还没有被保存
+	home_read.sent = true;
+	home_read.sent_ms = os_get_ms();
+	Intercom.send_cmd(CMD_READ_HOME_ID, home_read.channel, home_read.address, CMD_NULL, CMD_NULL);
 }
 
-static void save_number(unsigned int number)
+static void home_read_finish(HOME_READ_STATUS status)
 {
-	if (number > 0)
-	{
-		int index = get_int_conf(SET_HOME_ID_INDEX);
-		if (room_number_exist(number))
-		{
-			UserData.home_id[index] = number;
-			index++;
-			user_data_save();
-			set_int_conf(SET_HOME_ID_INDEX, index);
-		}
-	}
-}
-
-static void intercom_read_home_id_process(unsigned char data1, unsigned char data2, unsigned char data3)
-{
-	int home_number = data2 * 100 + data3; // 存在分支器上的数字
-	unsigned char brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
-								OutPUTClass.auth_info.brancher_seq[1] * 10 +
-								OutPUTClass.auth_info.brancher_seq[2] * 1;
-
-	if (10000 < home_number)
-	{
-		HomeIdSetClass.read_id_show = READ_HOME_ID_SHOW;
+	home_read.status = status;
+	if (g_intercom_business_type == INTERCOM_BUSINESS_READ_HOME_ID)
 		intercom_business_finish_delay();
+}
+
+void intercom_home_read_cancel(void)
+{
+	pthread_mutex_lock(&home_read_lock);
+	if (Intercom.status == INT_SET_HOME_ID)
+		Intercom.status = INT_IDLE;
+	if (home_read.status == HOME_READ_PENDING)
+		home_read_finish(HOME_READ_IDLE);
+	else
+		home_read.status = HOME_READ_IDLE;
+	pthread_mutex_unlock(&home_read_lock);
+}
+
+static void intercom_read_home_id(void)
+{
+	unsigned int number = HomeIdSetClass.branch_number;
+	pthread_mutex_lock(&home_read_lock);
+	if (number < 1 || number > BRANCH_NUMBER_MAX)
+	{
+		home_read_finish(HOME_READ_ERROR);
+		pthread_mutex_unlock(&home_read_lock);
+		return;
+	}
+	// 界面编号从 1 开始。四路读取、重试和写入共用本次选定的拨码地址。
+	home_read.address = number - 1;
+	home_read.status = HOME_READ_PENDING;
+	home_read.retried = false;
+	home_read.received = false;
+	// 退出后快速换地址时，先等上一条请求的应答窗口结束。
+	if (home_read.sent && (uint32_t)os_get_ms() - home_read.sent_ms < HOME_READ_TIMEOUT_MS)
+	{
+		home_read.channel = 0;
 	}
 	else
 	{
-		switch (data1)
+		home_read.channel = HOME_ID1;
+		home_read_send();
+	}
+	pthread_mutex_unlock(&home_read_lock);
+}
+
+static void intercom_read_home_id_process(unsigned char channel, unsigned char high, unsigned char low)
+{
+	pthread_mutex_lock(&home_read_lock);
+	if (home_read.status == HOME_READ_PENDING && channel >= HOME_ID1 && channel == home_read.channel)
+	{
+		home_read.received = true;
+		if (high <= 99 && low <= 99)
 		{
-		case HOME_ID1:
-			memset(HomeIdSetClass.dialog_box[0]->font.string1, 0, 10);
-			sprintf(HomeIdSetClass.dialog_box[0]->font.string1, "%d", home_number);
-			HomeIdSetClass.set_id[HOME_ID_SET_M1_DIALOG_BOX] = home_number;
-			save_number(home_number);
-			Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID2, brancher_id, CMD_NULL, CMD_NULL);
-			break;
-		case HOME_ID2:
-			memset(HomeIdSetClass.dialog_box[1]->font.string1, 0, 10);
-			sprintf(HomeIdSetClass.dialog_box[1]->font.string1, "%d", home_number);
-			HomeIdSetClass.set_id[HOME_ID_SET_M2_DIALOG_BOX] = home_number;
-			save_number(home_number);
-			Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID3, brancher_id, CMD_NULL, CMD_NULL);
-			break;
-		case HOME_ID3:
-			memset(HomeIdSetClass.dialog_box[2]->font.string1, 0, 10);
-			sprintf(HomeIdSetClass.dialog_box[2]->font.string1, "%d", home_number);
-			HomeIdSetClass.set_id[HOME_ID_SET_M3_DIALOG_BOX] = home_number;
-			save_number(home_number);
-			Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID4, brancher_id, CMD_NULL, CMD_NULL);
-			break;
-		case HOME_ID4:
-			memset(HomeIdSetClass.dialog_box[3]->font.string1, 0, 10);
-			sprintf(HomeIdSetClass.dialog_box[3]->font.string1, "%d", home_number);
-			HomeIdSetClass.set_id[HOME_ID_SET_M4_DIALOG_BOX] = home_number;
-			save_number(home_number);
-			HomeIdSetClass.read_id_show = READ_HOME_ID_SHOW;
-			intercom_business_finish_delay();
-			break;
+			home_read.rooms[channel - HOME_ID1] = high * 100 + low;
+			if (channel == HOME_ID4)
+			{
+				home_read_finish(HOME_READ_ONLINE);
+			}
+			else
+			{
+				home_read.channel++;
+				home_read.retried = false;
+				home_read_send();
+			}
 		}
 	}
+	pthread_mutex_unlock(&home_read_lock);
+}
+
+HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4])
+{
+	pthread_mutex_lock(&home_read_lock);
+	if (home_read.status == HOME_READ_PENDING &&
+		(uint32_t)os_get_ms() - home_read.sent_ms >= HOME_READ_TIMEOUT_MS)
+	{
+		if (!home_read.channel)
+		{
+			home_read.channel = HOME_ID1;
+			home_read_send();
+		}
+		else if (!home_read.retried)
+		{
+			home_read.retried = true;
+			home_read_send();
+		}
+		else
+		{
+			home_read_finish(home_read.received ? HOME_READ_ERROR : HOME_READ_OFFLINE);
+		}
+	}
+	HOME_READ_STATUS status = home_read.status;
+	if (status == HOME_READ_ONLINE)
+		memcpy(rooms, home_read.rooms, sizeof(home_read.rooms));
+	pthread_mutex_unlock(&home_read_lock);
+	return status;
 }
 
 static void intercom_read_monitor_status_process(unsigned char data1)
@@ -302,7 +349,7 @@ static void intercom_business_send_start(unsigned char cmd)
 		intercom_business_begin(INTERCOM_BUSINESS_SET_HOME_ID);
 		break;
 	case CMD_READ_HOME_ID:
-		if (g_intercom_business_type != INTERCOM_BUSINESS_READ_HOME_ID)
+		if (g_intercom_business_type != INTERCOM_BUSINESS_READ_HOME_ID || g_intercom_bus_release_started)
 		{
 			intercom_business_begin(INTERCOM_BUSINESS_READ_HOME_ID);
 		}
@@ -366,9 +413,9 @@ static void intercom_can_send_cmd(unsigned char cmd, unsigned char data1, unsign
 
 void intercom_event_detect(void)
 {
-	unsigned char cmd, data1, data2, data3, data4;
+	unsigned char cmd, data1 = CMD_NULL, data2 = CMD_NULL, data3 = CMD_NULL, data4 = CMD_NULL;
 
-	if (Intercom.receive_cmd(&cmd, &data1, &data2, &data3, &data4))
+	if (Intercom.receive_cmd(&cmd, &data1, &data2, &data3, &data4) == 1)
 	{
 		intercom_mark_bus_activity();
 		// LOG_WHITE("cmd = %#x  %#x, %#x, %#x, %#x \n", cmd, data1, data2, data3, data4);
@@ -411,7 +458,9 @@ void intercom_event_detect(void)
 		}
 	}
 
+	pthread_mutex_lock(&home_read_lock);
 	intercom_heartbeat_check();
+	pthread_mutex_unlock(&home_read_lock);
 	monitor_status_check();
 	intercom_amplifier_reopen_check();
 }
@@ -530,92 +579,35 @@ static void send_can_cmd_encode(unsigned char cmd, unsigned char data1, unsigned
 ***********************************************************************************/
 static char receive_can_cmd_decode(unsigned char *cmd, unsigned char *data1, unsigned char *data2, unsigned char *data3, unsigned char *data4)
 {
-
-	unsigned char length = 0x00;
-	unsigned char check = 0x00;
-	unsigned char temp;
-	char buf[10] = {0x00};
-
-	temp = uart_get(buf, 1);
-	if (!temp)
-	{
+	unsigned char buf[7], length;
+	if (uart_get((char *)buf, 1) != 1 || buf[0] != CMD_START)
 		return -1;
-	}
-	// 判断如果读到的数据不是“命令开始”,如果不是则返回不取
-	if (buf[0] != CMD_START)
-	{
-		return -1;
-	}
-	// 此处延时可以防止偶尔读取不到数据
 	ak_sleep_ms(10);
-
-	// 读取数据长度
-	temp = uart_get(buf, 1);
-	if (!temp)
-	{
+	if (uart_get((char *)&length, 1) != 1 || length < CMD_LENGTH_BASE || length > sizeof(buf))
 		return -1;
-	}
-	else
-	{
-		length = buf[0]; // 0xA0
-	}
 
-	temp = uart_get(buf, length);
-	if (!temp)
+	// 串口可能分段返回，整帧校验通过后再交给业务处理。
+	int received = 0;
+	while (received < length)
 	{
+		int n = uart_get((char *)buf + received, length - received);
+		if (n <= 0)
+			return -1;
+		received += n;
+	}
+	if (buf[length - 1] != CMD_END || (buf[0] == CMD_SEND_HOME_ID && length != 6))
 		return -1;
-	}
-
-	// 判断如果读到的数据最后一位不是“命令结束”，如果不是则返回不取
-	if (buf[length - 1] != CMD_END)
-	{
-		LOG_WHITE("读到的数据最后一位不是[命令结束]  返回 -1 不取 \n");
-		return -1;
-	}
-
-	switch (length)
-	{
-	case 0x03:
-		*cmd = buf[0];
-		check = (length + *cmd) & 0xFF;
-		break;
-	case 0x04:
-		*cmd = buf[0];
-		*data1 = buf[1];
-		check = (length + *cmd + *data1) & 0xFF;
-		break;
-	case 0x05:
-		*cmd = buf[0];
-		*data1 = buf[1];
-		*data2 = buf[2];
-		check = (length + *cmd + *data1 + *data2) & 0xFF;
-		break;
-	case 0x06:
-		*cmd = buf[0];
-		*data1 = buf[1];
-		*data2 = buf[2];
-		*data3 = buf[3];
-		check = (length + *cmd + *data1 + *data2 + *data3) & 0xFF;
-		break;
-	case 0x07:
-		*cmd = buf[0];
-		*data1 = buf[1];
-		*data2 = buf[2];
-		*data3 = buf[3];
-		*data4 = buf[4];
-		check = (length + *cmd + *data1 + *data2 + *data3 + *data4) & 0xFF;
-		break;
-	}
-
-	// 通过校验位判断数据是否发送正确，如果正确返回1，否则返回-1
+	unsigned char check = length;
+	for (int i = 0; i < length - 2; ++i)
+		check += buf[i];
 	if (check != buf[length - 2])
-	{
 		return -1;
-	}
-	else
-	{
-		return 1;
-	}
+
+	*cmd = buf[0];
+	unsigned char *data[] = {data1, data2, data3, data4};
+	for (int i = 0; i < length - CMD_LENGTH_BASE; ++i)
+		*data[i] = buf[i + 1];
+	return 1;
 }
 
 static void intercom_call_home_id(void)
@@ -654,20 +646,13 @@ static void intercom_set_home_id(void)
 
 	unsigned char home_id_high = (HomeIdSetClass.set_id[HomeIdSetClass.cur_focus] >> 8) & 0xFF;
 	unsigned char home_id_low = HomeIdSetClass.set_id[HomeIdSetClass.cur_focus] & 0xFF;
-	unsigned char brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
-								OutPUTClass.auth_info.brancher_seq[1] * 10 +
-								OutPUTClass.auth_info.brancher_seq[2] * 1;
-	Intercom.send_cmd(CMD_SET_HOME_ID, home, home_id_high, home_id_low, brancher_id);
-
-}
-
-static void intercom_read_home_id(void)
-{
-	LOG_WHITE("send CMD_READ_HOME_ID \n\r");
-	unsigned char brancher_id = OutPUTClass.auth_info.brancher_seq[0] * 100 +
-								OutPUTClass.auth_info.brancher_seq[1] * 10 +
-								OutPUTClass.auth_info.brancher_seq[2] * 1;
-	Intercom.send_cmd(CMD_READ_HOME_ID, HOME_ID1, brancher_id, CMD_NULL, CMD_NULL);
+	pthread_mutex_lock(&home_read_lock);
+	if (home_read.status == HOME_READ_ONLINE)
+	{
+		Intercom.status = INT_SET_HOME_ID;
+		Intercom.send_cmd(CMD_SET_HOME_ID, home, home_id_high, home_id_low, home_read.address);
+	}
+	pthread_mutex_unlock(&home_read_lock);
 }
 
 STR_IntercomClass Intercom = {

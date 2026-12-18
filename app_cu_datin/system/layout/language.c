@@ -89,6 +89,12 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		// bottom logo font
 		{"TABA", "تابا"},
 		{"Electronics", "الکترونیک"},
+		// Output / M1-M4
+		{"Reading...", "در حال خواندن"},
+		{"Online", "آنلاین"},
+		{"Offline", "آفلاین"},
+		{"Read Error", "خطای خواندن"},
+		{"OK: Retry", "تلاش مجدد با OK"},
 };
 
 void *font_str(STRING_ID str_id)
