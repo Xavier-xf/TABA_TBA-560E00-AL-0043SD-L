@@ -17,6 +17,6 @@ trap 'rm -f "$bin"' EXIT
     -Wl,--wrap=pthread_cond_signal,--wrap=pthread_cond_broadcast -o "$bin"
 
 # Separate processes reset singleton state, including lazy worker initialization.
-for scenario in password card overlap low-retry no-worker no-timed-wait no-clock; do
+for scenario in password card overlap low-retry no-worker no-timed-wait no-clock amplifier; do
     "$bin" "$scenario" >/dev/null
 done

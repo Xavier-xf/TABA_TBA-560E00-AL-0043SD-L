@@ -30,6 +30,9 @@ extern bool camera_led_gpio_control(bool status);
 extern bool camera_power_gpio_control(bool status);
 extern bool mute_34118_gpio_control(bool status);
 extern bool amplifier_gpio_control(bool status);
+void amplifier_prepare_click(void);
+void amplifier_standby_begin(void);
+void amplifier_standby_poll(void);
 extern bool volume_gpio_control(char volume);
 extern bool mic_mute_gpio_control(bool status);
 

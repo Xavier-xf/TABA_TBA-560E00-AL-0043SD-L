@@ -1,606 +1,276 @@
 #include "ui_api.h"
 #include "rom.h"
 #include "layout_base.h"
+#include "key_diag.h"
 
-static int get_year_max(void);
-static int get_year_min(void);
-static unsigned char get_current_month_max_day(int month);
+/* 输入值按界面上的数字保存。按 OK 校验通过后才写入日期，SDK 的月、日从 0 开始。 */
+static struct ak_date original_date;
+static int input_value;
+static int input_digits;
+static bool input_error;
 
-#define YEAR_MAX get_year_max()
-#define YEAR_MIN get_year_min()
-#define MONTH_MAX 11
-#define MONTH_MIN 0
-#define DAY_MAX get_current_month_max_day(TimeSetClass.date.month) - 1
-#define DAY_MIN 0
-#define HOUR_MAX 23
-#define HOUR_MIN 0
-#define MINUTE_MAX 59
-#define MINUTE_MIN 0
-
-static int get_year_max(void)
+static bool time_set_date_valid(const struct ak_date *date)
 {
-	if (language_get() == language_english)
-	{
-		return 2037;
-	}
-	else
-	{
-		return 1415;
-	}
-}
+	if (date->month < 0 || date->month > 11 || date->day < 0 || date->day > 30 ||
+		date->hour < 0 || date->hour > 23 || date->minute < 0 || date->minute > 59)
+		return false;
 
-static int get_year_min(void)
-{
-	if (language_get() == language_english)
+	int year = date->year;
+	if (language_get() == language_persian)
 	{
-		return 1980;
-	}
-	else
-	{
-		return 1359;
-	}
-}
-
-static bool public_bool_IsLeap(int i_year) // 计算波斯历的闰年
-{
-	int mod;
-	mod = i_year % 33;
-	if (i_year <= 1472 && i_year >= 1343)
-	{
-		if (mod == 1 || mod == 5 || mod == 9 || mod == 13 || mod == 17 || mod == 22 || mod == 26 || mod == 23)
-			return true;
-		else
+		if (year < 1359 || year > 1415)
 			return false;
+
+		/* 用保存时的同一套转换判断波斯历闰日，越界的日期会进到下个月。 */
+		long gregorian[3], jalali[3];
+		jalali_to_gregorian(year, date->month + 1, date->day + 1, gregorian);
+		gregorian_to_jalali(gregorian[0], gregorian[1], gregorian[2], jalali);
+		return jalali[0] == year && jalali[1] == date->month + 1 && jalali[2] == date->day + 1;
 	}
-	if (i_year <= 1342 && i_year >= 1244)
+
+	if (year < 1980 || year > 2037)
+		return false;
+	static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+	return date->day < days[date->month] + (date->month == 1 && leap);
+}
+
+/* 五行统一对齐，最后一行仅占 y=154..187，底栏从 y=193 开始。 */
+static int time_set_row_y(TIME_SET_MAIN_FOUCUS field)
+{
+	return 10 + 36 * field;
+}
+
+static void time_set_brackets(TIME_SET_MAIN_FOUCUS field)
+{
+	static const resource brackets[][2] = {
+		{resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_ICON_PNG), resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_ICON_PNG)},
+		{resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_FOCUS_PNG), resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_FOCUS_PNG)}};
+	bool editing = TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == field;
+	for (int side = 0; side < 2; ++side)
 	{
-		if (mod == 1 || mod == 5 || mod == 9 || mod == 13 || mod == 17 || mod == 22 || mod == 26 || mod == 23)
-			return true;
+		position pos = {{side ? 363 : 278, time_set_row_y(field) + 5}, {12, 24}};
+		icon bracket;
+		icon_init(&bracket, &pos, &brackets[editing][side]);
+		bracket.erase = true;
+		icon_display(&bracket);
+	}
+}
+
+static int time_set_field_width(TIME_SET_MAIN_FOUCUS field)
+{
+	return field == YEAR_SET_FOCUS ? 4 : 2;
+}
+
+static int time_set_field_offset(TIME_SET_MAIN_FOUCUS field)
+{
+	return field == MONTH_SET_FOCUS || field == DAY_SET_FOCUS ? 1 : 0;
+}
+
+static void time_set_field_display(TIME_SET_MAIN_FOUCUS field)
+{
+	/* 单行更新，擦除范围不覆盖相邻行。 */
+	position pos = {{290, time_set_row_y(field)}, {70, 34}};
+	char string[16];
+	text value;
+	text_init(&value, &pos, 20);
+	value.erase = true;
+	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == field)
+	{
+		if (input_digits)
+			snprintf(string, sizeof(string), "%0*d", input_digits, input_value);
 		else
-			return false;
-	}
-	return false;
-}
-
-static unsigned char get_current_month_max_day(int month)
-{
-
-	if (language_get() == language_english)
-	{
-		unsigned char leap_year[12] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-		unsigned char nonleap_year[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-		if (((TimeSetClass.date.year % 4 == 0) && (TimeSetClass.date.year % 100 != 0)) || TimeSetClass.date.year % 400 == 0)
-		{
-			return leap_year[month];
-		}
-		else
-		{
-			return nonleap_year[month];
-		}
+			snprintf(string, sizeof(string), "%s", field == YEAR_SET_FOCUS ? "----" : "--");
+		if (input_error)
+			value.font_color = 0xFFFF5555;
 	}
 	else
 	{
-		unsigned char leap_year[12] = {31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 30};
-		unsigned char nonleap_year[12] = {31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29};
-		if (public_bool_IsLeap(TimeSetClass.date.year))
-		{
-			return leap_year[month];
-		}
-		else
-		{
-			return nonleap_year[month];
-		}
+		int number = *TimeSetClass.date_array[field] + time_set_field_offset(field);
+		snprintf(string, sizeof(string), "%0*d", time_set_field_width(field), number);
 	}
-}
-
-static void time_set_year_bracket_icon_display(void)
-{
-	icon left_icon;
-	position left_pos = {{278, 23}, {12, 23}};
-	gui_erase(&left_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == YEAR_SET_FOCUS)
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_FOCUS_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	else
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_ICON_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	icon_display(&left_icon);
-
-	icon right_icon;
-	position right_pos = {{363, 23}, {12, 23}};
-	gui_erase(&right_pos, 0x00);
-
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == YEAR_SET_FOCUS)
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_FOCUS_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	else
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_ICON_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	icon_display(&right_icon);
-}
-
-static void time_set_month_bracket_icon_display(void)
-{
-	icon left_icon;
-	position left_pos = {{278, 59}, {12, 23}};
-	gui_erase(&left_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == MONTH_SET_FOCUS)
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_FOCUS_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	else
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_ICON_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	icon_display(&left_icon);
-
-	icon right_icon;
-	position right_pos = {{363, 59}, {12, 23}};
-	gui_erase(&right_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == MONTH_SET_FOCUS)
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_FOCUS_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	else
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_ICON_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	icon_display(&right_icon);
-}
-
-static void time_set_day_bracket_icon_display(void)
-{
-	icon left_icon;
-	position left_pos = {{278, 97}, {12, 23}};
-	gui_erase(&left_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == DAY_SET_FOCUS)
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_FOCUS_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	else
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_ICON_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	icon_display(&left_icon);
-
-	icon right_icon;
-	position right_pos = {{363, 97}, {12, 23}};
-	gui_erase(&right_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == DAY_SET_FOCUS)
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_FOCUS_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	else
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_ICON_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	icon_display(&right_icon);
-}
-
-static void time_set_hour_bracket_icon_display(void)
-{
-	icon left_icon;
-	position left_pos = {{278, 133}, {12, 23}};
-	gui_erase(&left_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == HOUR_SET_FOCUS)
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_FOCUS_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	else
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_ICON_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	icon_display(&left_icon);
-
-	icon right_icon;
-	position right_pos = {{363, 133}, {12, 23}};
-	gui_erase(&right_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == HOUR_SET_FOCUS)
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_FOCUS_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	else
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_ICON_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	icon_display(&right_icon);
-}
-
-static void time_set_minute_bracket_icon_display(void)
-{
-	icon left_icon;
-	position left_pos = {{278, 168}, {12, 23}};
-	gui_erase(&left_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == MINUTE_SET_FOCUS)
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_FOCUS_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	else
-	{
-		resource res = resource_get(ROM_R_IMG_SYSTEM_SET_LEFT_ICON_PNG);
-		icon_init(&left_icon, &left_pos, &res);
-	}
-	icon_display(&left_icon);
-
-	icon right_icon;
-	position right_pos = {{363, 168}, {12, 23}};
-	gui_erase(&right_pos, 0x00);
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && TimeSetClass.cur_focus.main == MINUTE_SET_FOCUS)
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_FOCUS_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	else
-	{
-		resource right_res = resource_get(ROM_R_IMG_SYSTEM_SET_RIGHT_ICON_PNG);
-		icon_init(&right_icon, &right_pos, &right_res);
-	}
-	icon_display(&right_icon);
-}
-
-static void time_set_year_font_display(void)
-{
-	position pos = {{86, 20}, {100, 50}};
-	text time_set;
-
-	text_init(&time_set, &pos, 20);
-	time_set.align = LEFT_TOP;
-	text_display(&time_set, font_str(STR_TIME_SET_YEAR));
-}
-
-static void time_set_month_font_display(void)
-{
-	position pos = {{86, 57}, {100, 50}};
-	text time_set;
-
-	text_init(&time_set, &pos, 20);
-	time_set.align = LEFT_TOP;
-	text_display(&time_set, font_str(STR_TIME_SET_MONTH));
-}
-
-static void time_set_day_font_display(void)
-{
-	position pos = {{86, 95}, {100, 50}};
-	text time_set;
-
-	text_init(&time_set, &pos, 20);
-	time_set.align = LEFT_TOP;
-	text_display(&time_set, font_str(STR_TIME_SET_DAY));
-}
-
-static void time_set_hour_font_display(void)
-{
-	position pos = {{86, 131}, {100, 50}};
-	text time_set;
-
-	text_init(&time_set, &pos, 20);
-	time_set.align = LEFT_TOP;
-	text_display(&time_set, font_str(STR_TIME_SET_HOUR));
-}
-
-static void time_set_minute_font_display(void)
-{
-	position pos = {{86, 162}, {100, 50}};
-	text time_set;
-
-	text_init(&time_set, &pos, 20);
-	time_set.align = LEFT_TOP;
-	text_display(&time_set, font_str(STR_TIME_SET_MINUTE));
-}
-
-static void time_set_year_data_font_display(void)
-{
-	position pos = {{290, 12}, {70, 50}};
-	text text_date;
-	char string[5];
-
-	gui_erase(&pos, 0x00000000);
-	text_init(&text_date, &pos, 20);
-	text_date.align = CENTER_MIDDLE;
-	sprintf(string, "%04d", TimeSetClass.date.year);
-	text_display(&text_date, string);
-}
-
-static void time_set_month_data_font_display(void)
-{
-	position pos = {{290, 50}, {70, 50}};
-	text text_date;
-	char string[3];
-
-	gui_erase(&pos, 0x00000000);
-	text_init(&text_date, &pos, 20);
-	text_date.align = CENTER_MIDDLE;
-	sprintf(string, "%02d", TimeSetClass.date.month + 1);
-	text_display(&text_date, string);
-}
-
-static void time_set_day_data_font_display(void)
-{
-	position pos = {{290, 87}, {70, 50}};
-	text text_date;
-	char string[3];
-
-	gui_erase(&pos, 0x00000000);
-	text_init(&text_date, &pos, 20);
-	text_date.align = CENTER_MIDDLE;
-	sprintf(string, "%02d", TimeSetClass.date.day + 1);
-	text_display(&text_date, string);
-}
-
-static void time_set_hour_data_font_display(void)
-{
-	position pos = {{290, 125}, {70, 50}};
-	text text_date;
-	char string[3];
-
-	gui_erase(&pos, 0x00000000);
-	text_init(&text_date, &pos, 20);
-	text_date.align = CENTER_MIDDLE;
-	sprintf(string, "%02d", TimeSetClass.date.hour);
-	text_display(&text_date, string);
-}
-
-static void time_set_minute_data_font_display(void)
-{
-
-	position pos = {{290, 168}, {70, 30}};
-	text text_date;
-	char string[3];
-
-	gui_erase(&pos, 0x00000000);
-	text_init(&text_date, &pos, 20);
-	text_date.align = CENTER_MIDDLE;
-	sprintf(string, "%02d", TimeSetClass.date.minute);
-	text_display(&text_date, string);
+	text_display(&value, string);
 }
 
 static void time_set_icon_display(void)
 {
 	taba_btn_display();
-	time_set_year_bracket_icon_display();
-	time_set_month_bracket_icon_display();
-	time_set_day_bracket_icon_display();
-	time_set_hour_bracket_icon_display();
-	time_set_minute_bracket_icon_display();
-}
-
-static void time_set_date_font_display(void)
-{
-	time_set_year_data_font_display();
-	time_set_month_data_font_display();
-	time_set_day_data_font_display();
-	time_set_hour_data_font_display();
-	time_set_minute_data_font_display();
+	for (int field = 0; field < TOTAL_TIME_SET_FOCUS; field++)
+		time_set_brackets(field);
 }
 
 static void time_set_font_display(void)
 {
-	time_set_year_font_display();
-	time_set_month_font_display();
-	time_set_day_font_display();
-	time_set_hour_font_display();
-	time_set_minute_font_display();
-
-	time_set_date_font_display();
-}
-
-static void clear_prev_time_set_focus(void)
-{
-
-	position pos = {{382, 18}, {32, 32}};
-	pos.point.y = 18 + 37 * TimeSetClass.cur_focus.main;
-	gui_erase(&pos, 0x00);
-}
-
-static void display_current_time_set_focus(void)
-{
-	icon focus;
-	position pos = {{382, 18}, {32, 32}};
-	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
+	static const STRING_ID labels[] = {STR_TIME_SET_YEAR, STR_TIME_SET_MONTH, STR_TIME_SET_DAY,
+									   STR_TIME_SET_HOUR, STR_TIME_SET_MINUTE};
+	for (int field = 0; field < TOTAL_TIME_SET_FOCUS; field++)
 	{
-		pos.point.y = 18 + 37 * TimeSetClass.cur_focus.main;
-		resource res = resource_get(ROM_R_IMG_SET_PAGE_FOCUS_PNG);
-		icon_init(&focus, &pos, &res);
-		icon_display(&focus);
+		position pos = {{86, time_set_row_y(field)}, {160, 34}};
+		text label;
+		text_init(&label, &pos, 20);
+		label.align = LEFT_MIDDLE;
+		text_display(&label, font_str(labels[field]));
+		time_set_field_display(field);
 	}
-	TimeSetClass.widget_show.icon();
+}
+
+static void time_set_arrow(bool show)
+{
+	position pos = {{382, time_set_row_y(TimeSetClass.cur_focus.main) + 1}, {32, 32}};
+	if (!show)
+	{
+		gui_erase(&pos, 0x00);
+		return;
+	}
+	icon focus;
+	resource res = resource_get(ROM_R_IMG_SET_PAGE_FOCUS_PNG);
+	icon_init(&focus, &pos, &res);
+	icon_display(&focus);
 }
 
 static void time_set_focus_display(void)
 {
-
-	clear_prev_time_set_focus();
-	display_current_time_set_focus();
+	time_set_arrow(TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER);
 }
 
-static void goto_prev_time_set_focus(void)
+static void time_set_move_focus(int step)
 {
-
-	(TimeSetClass.cur_focus.main == YEAR_SET_FOCUS) ? (TimeSetClass.cur_focus.main = MINUTE_SET_FOCUS) : (TimeSetClass.cur_focus.main == MONTH_SET_FOCUS) ? (TimeSetClass.cur_focus.main = YEAR_SET_FOCUS)
-																									 : (TimeSetClass.cur_focus.main == DAY_SET_FOCUS)	  ? (TimeSetClass.cur_focus.main = MONTH_SET_FOCUS)
-																									 : (TimeSetClass.cur_focus.main == HOUR_SET_FOCUS)	  ? (TimeSetClass.cur_focus.main = DAY_SET_FOCUS)
-																																						  : (TimeSetClass.cur_focus.main = HOUR_SET_FOCUS);
-}
-
-static void goto_next_time_set_focus(void)
-{
-
-	(TimeSetClass.cur_focus.main == YEAR_SET_FOCUS) ? (TimeSetClass.cur_focus.main = MONTH_SET_FOCUS) : (TimeSetClass.cur_focus.main == MONTH_SET_FOCUS) ? (TimeSetClass.cur_focus.main = DAY_SET_FOCUS)
-																									: (TimeSetClass.cur_focus.main == DAY_SET_FOCUS)	 ? (TimeSetClass.cur_focus.main = HOUR_SET_FOCUS)
-																									: (TimeSetClass.cur_focus.main == HOUR_SET_FOCUS)	 ? (TimeSetClass.cur_focus.main = MINUTE_SET_FOCUS)
-																																						 : (TimeSetClass.cur_focus.main = YEAR_SET_FOCUS);
-}
-
-static void time_set_current_date_adjust(struct ak_date *date)
-{
-	if (date->year > YEAR_MAX)
-		date->year = YEAR_MIN;
-	if (date->year < YEAR_MIN)
-		date->year = YEAR_MAX;
-	if (date->month > MONTH_MAX)
-		date->month = MONTH_MIN;
-	if (date->month < MONTH_MIN)
-		date->month = MONTH_MAX;
-	if (date->day > DAY_MAX)
-		date->day = DAY_MIN;
-	if (date->day < DAY_MIN)
-		date->day = DAY_MAX;
-	if (date->hour > HOUR_MAX)
-		date->hour = HOUR_MIN;
-	if (date->hour < HOUR_MIN)
-		date->hour = HOUR_MAX;
-	if (date->minute > MINUTE_MAX)
-		date->minute = MINUTE_MIN;
-	if (date->minute < MINUTE_MIN)
-		date->minute = MINUTE_MAX;
-}
-
-static void current_month_max_day_adjust(void)
-{
-	if (TimeSetClass.cur_focus.main == DAY_SET_FOCUS)
+	if (TimeSetClass.cur_focus.layer != TIME_SET_MAIN_LAYER)
 		return;
-	if (TimeSetClass.date.day > DAY_MAX)
-		TimeSetClass.date.day = DAY_MAX;
+	time_set_arrow(false);
+	int current = TimeSetClass.cur_focus.main;
+	TimeSetClass.cur_focus.main = (current + TOTAL_TIME_SET_FOCUS + step) % TOTAL_TIME_SET_FOCUS;
+	time_set_arrow(true);
 }
 
-static void time_set_current_date(TIME_SET arg)
+static void time_set_key_up(void)
 {
-	if (arg == TIME_ADD)
-	{
-		(*TimeSetClass.date_array[TimeSetClass.cur_focus.main])++;
-	}
-	else
-	{
-		(*TimeSetClass.date_array[TimeSetClass.cur_focus.main])--;
-	}
-	current_month_max_day_adjust();
-	time_set_current_date_adjust(&TimeSetClass.date);
-	time_set_date_font_display();
+	time_set_move_focus(-1);
 }
 
-static void time_set_key_up_up(void)
+static void time_set_key_down(void)
 {
-	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
-	{
-		clear_prev_time_set_focus();
-		goto_prev_time_set_focus();
-		display_current_time_set_focus();
-	}
-	else
-	{
-		time_set_current_date(TIME_ADD);
-	}
+	time_set_move_focus(1);
 }
 
-static void time_set_key_up_long(void)
+static void time_set_begin_edit(void)
 {
-	static char long_press_count = 0;
-	long_press_count++;
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && long_press_count > 5)
-	{
-		long_press_count = 0;
-		time_set_current_date(TIME_ADD);
-	}
+	input_value = input_digits = 0;
+	input_error = false;
+	TimeSetClass.cur_focus.layer = TIME_SET_ADJUST_LAYER;
+	time_set_brackets(TimeSetClass.cur_focus.main);
+	time_set_focus_display();
 }
 
-static void time_set_key_down_long(void)
+static void time_set_end_edit(void)
 {
-	static char long_press_count = 0;
-	long_press_count++;
-
-	if (TimeSetClass.cur_focus.layer == TIME_SET_ADJUST_LAYER && long_press_count > 5)
-	{
-		long_press_count = 0;
-		time_set_current_date(TIME_SUB);
-	}
+	TimeSetClass.cur_focus.layer = TIME_SET_MAIN_LAYER;
+	time_set_brackets(TimeSetClass.cur_focus.main);
+	time_set_field_display(TimeSetClass.cur_focus.main);
+	time_set_arrow(true);
 }
 
-static void time_set_key_down_up(void)
+static void time_set_digit(int digit)
 {
 	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
+		time_set_begin_edit();
+	if (input_error)
 	{
-		clear_prev_time_set_focus();
-		goto_next_time_set_focus();
-		display_current_time_set_focus();
+		/* 错误后输入数字可直接重填，按 X 则仍能逐位修改。 */
+		input_value = input_digits = 0;
+		input_error = false;
 	}
-	else
-	{
-		time_set_current_date(TIME_SUB);
-	}
+	if (input_digits >= time_set_field_width(TimeSetClass.cur_focus.main))
+		return;
+	input_value = input_value * 10 + digit;
+	input_digits++;
+	time_set_field_display(TimeSetClass.cur_focus.main);
 }
 
-static void time_set_key_star_up(void)
+static void time_set_key_star(void)
 {
 	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
 	{
 		os_layout_goto(&layout_system_set);
+		return;
 	}
-	else
+	if (!input_digits)
 	{
-		TimeSetClass.cur_focus.layer = TIME_SET_MAIN_LAYER;
-		display_current_time_set_focus();
+		time_set_end_edit();
+		return;
 	}
+	input_error = false;
+	input_value /= 10;
+	input_digits--;
+	time_set_field_display(TimeSetClass.cur_focus.main);
 }
 
-static void time_set_key_ring_up(void)
+static void time_set_key_ok(void)
 {
-
-	clear_prev_time_set_focus();
+	TIME_SET_MAIN_FOUCUS field = TimeSetClass.cur_focus.main;
 	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
 	{
-		TimeSetClass.cur_focus.layer = TIME_SET_ADJUST_LAYER;
+		time_set_begin_edit();
+		time_set_field_display(field);
+		return;
 	}
-	else
+	if (input_digits)
 	{
-		TimeSetClass.cur_focus.layer = TIME_SET_MAIN_LAYER;
+		int *value = TimeSetClass.date_array[field];
+		int previous = *value;
+		*value = input_value - time_set_field_offset(field);
+		if (!time_set_date_valid(&TimeSetClass.date))
+		{
+			*value = previous;
+			input_error = true;
+			time_set_field_display(field);
+			return;
+		}
 	}
-	display_current_time_set_focus();
+	time_set_end_edit();
 }
+
+static void time_set_key0(void) { time_set_digit(0); }
+static void time_set_key1(void) { time_set_digit(1); }
+static void time_set_key2(void) { time_set_digit(2); }
+static void time_set_key3(void) { time_set_digit(3); }
+static void time_set_key4(void) { time_set_digit(4); }
+static void time_set_key5(void) { time_set_digit(5); }
+static void time_set_key6(void) { time_set_digit(6); }
+static void time_set_key7(void) { time_set_digit(7); }
+static void time_set_key8(void) { time_set_digit(8); }
+static void time_set_key9(void) { time_set_digit(9); }
 
 static void time_set_key_register(void)
 {
-
-	key_touch_handle_register(KEY_INDEX_UP, KEY_STATE_DOWN, time_set_key_up_up);
-	key_touch_handle_register(KEY_INDEX_UP, KEY_STATE_LONG_DOWN, time_set_key_up_long);
-	key_touch_handle_register(KEY_INDEX_DOWN, KEY_STATE_DOWN, time_set_key_down_up);
-	key_touch_handle_register(KEY_INDEX_DOWN, KEY_STATE_LONG_DOWN, time_set_key_down_long);
-	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, time_set_key_star_up);
-	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_DOWN, time_set_key_ring_up);
+	static void (*const digits[])(void) = {
+		time_set_key0, time_set_key1, time_set_key2, time_set_key3, time_set_key4,
+		time_set_key5, time_set_key6, time_set_key7, time_set_key8, time_set_key9};
+	for (int key = KEY_INDEX_0; key <= KEY_INDEX_9; key++)
+		key_touch_handle_register(key, KEY_STATE_DOWN, digits[key - KEY_INDEX_0]);
+	key_touch_handle_register(KEY_INDEX_UP, KEY_STATE_DOWN, time_set_key_up);
+	key_touch_handle_register(KEY_INDEX_DOWN, KEY_STATE_DOWN, time_set_key_down);
+	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, time_set_key_star);
+	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_DOWN, time_set_key_ok);
 }
 
 static void time_set_data_init(void)
 {
-
-	ak_get_localdate(&TimeSetClass.date);
-	if (language_get() == language_persian)
+	TimeSetClass.cur_focus = (STR_TimeSetFocus){YEAR_SET_FOCUS, TIME_SET_MAIN_LAYER};
+	struct ak_date *date = &TimeSetClass.date;
+	if (ak_get_localdate(date) != AK_SUCCESS)
 	{
-		long date_array[3];
-		gregorian_to_jalali(TimeSetClass.date.year, TimeSetClass.date.month + 1, TimeSetClass.date.day + 1, date_array);
-		TimeSetClass.date.year = date_array[0];
-		TimeSetClass.date.month = date_array[1] - 1;
-		TimeSetClass.date.day = date_array[2] - 1;
+		*date = (struct ak_date){0};
 	}
+	else if (language_get() == language_persian)
+	{
+		long jalali[3];
+		gregorian_to_jalali(date->year, date->month + 1, date->day + 1, jalali);
+		date->year = jalali[0];
+		date->month = jalali[1] - 1;
+		date->day = jalali[2] - 1;
+	}
+	original_date = *date;
 }
 
 static void layout_time_set_enter(void)
@@ -608,28 +278,49 @@ static void layout_time_set_enter(void)
 	LOG_WHITE(">>> enter layout time set \n\r");
 
 	TimeSetClass.data_init();
-	TimeSetClass.widget_show.icon();
-	TimeSetClass.widget_show.font();
-	TimeSetClass.widget_show.focus();
+	KD_STAGE(KD_ICON, TimeSetClass.widget_show.icon());
+	KD_STAGE(KD_FONT, TimeSetClass.widget_show.font());
+	KD_STAGE(KD_WIDGET, TimeSetClass.widget_show.focus());
 	TimeSetClass.key_register();
 }
 
 static void layout_time_set_quit(void)
 {
-
 	LOG_WHITE(">>> quit layout time set \n\r");
+	/* 只写入确认过的改动。仅改日期时保留当前时间，仅改时间时保留当前日期。 */
+	const struct ak_date *date = &TimeSetClass.date;
+	bool date_changed = date->year != original_date.year || date->month != original_date.month || date->day != original_date.day;
+	bool time_changed = date->hour != original_date.hour || date->minute != original_date.minute;
+	if (!date_changed && !time_changed)
+		return;
 
-	if (language_get() == language_persian)
+	struct ak_date current;
+	if (!time_set_date_valid(date) || ak_get_localdate(&current) != AK_SUCCESS)
+		return;
+	if (date_changed)
 	{
-		long date_array[3];
-		jalali_to_gregorian(TimeSetClass.date.year, TimeSetClass.date.month + 1, TimeSetClass.date.day + 1, date_array);
-		TimeSetClass.date.year = date_array[0];
-		TimeSetClass.date.month = date_array[1] - 1;
-		TimeSetClass.date.day = date_array[2] - 1;
+		if (language_get() == language_persian)
+		{
+			long gregorian[3];
+			jalali_to_gregorian(date->year, date->month + 1, date->day + 1, gregorian);
+			current.year = gregorian[0];
+			current.month = gregorian[1] - 1;
+			current.day = gregorian[2] - 1;
+		}
+		else
+		{
+			current.year = date->year;
+			current.month = date->month;
+			current.day = date->day;
+		}
 	}
-	date_set(&TimeSetClass.date);
-	TimeSetClass.cur_focus.main = YEAR_SET_FOCUS;
-	TimeSetClass.cur_focus.layer = TIME_SET_MAIN_LAYER;
+	if (time_changed)
+	{
+		current.hour = date->hour;
+		current.minute = date->minute;
+		current.second = 0;
+	}
+	date_set(&current);
 }
 
 static int *DatePointerArray[TOTAL_TIME_SET_FOCUS] = {

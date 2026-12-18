@@ -182,13 +182,21 @@ static bool touch_and_key_event_release(void)
 
 static void os_event_release(void)
 {
+    ak_thread_mutex_lock(&os_mutex);
 #if KEY_DIAG
-    /* Includes invalidated and non-key slots on a page change. */
     key_diag_add(KD_PAGE_RESET, os_event_total);
+    for (int i = 0; i < os_event_total; ++i)
+    {
+        const event_t *ev = &os_event_queue[(os_event_index + i) % EVENT_QUEUE_MAX];
+        KD_INC(ev->type != EVENT_TYPE_KEY ? KD_RESET_OTHER :
+               ev->arg2 == KEY_STATE_DOWN ? KD_RESET_DOWN :
+               ev->arg2 == KEY_STATE_UP ? KD_RESET_UP :
+               ev->arg2 == KEY_STATE_LONG_DOWN ? KD_RESET_LONG : KD_RESET_OTHER);
+    }
 #endif
     os_event_index = 0;
     os_event_total = 0;
-   // os_event_queue[0].type = EVENT_TYPE_ENTER;
+    ak_thread_mutex_unlock(&os_mutex);
 }
 
 

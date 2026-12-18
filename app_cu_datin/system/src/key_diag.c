@@ -70,7 +70,10 @@ struct key_trace {
     uint32_t posted, post, queue, global, page_us, switch_us, done, wait, fb, ui;
     int rc;
     bool requested, sent;
-    uint32_t request, wake, audio_us;
+    uint32_t request, wake, audio_us, request_gap_us;
+    uint32_t send_end, send_us, send_gap_us, query_us;
+    int buf_total, buf_remain;
+    bool send_measured;
     struct key_ao ao;
 };
 static struct key_trace responses[RESPONSE_SLOTS];
@@ -134,7 +137,10 @@ static void scan_hold(const char *state, const char *detail)
 
 void key_diag_scan_down(enum dial_shortcut key)
 {
+    static uint32_t last_down;
     held = (typeof(held)){.start = key_diag_us()};
+    scan.down_gap_us = last_down ? held.start - last_down : 0;
+    last_down = held.start;
     if (key == KD_OTHER || !__atomic_load_n(&dial_active, __ATOMIC_ACQUIRE)) return;
     held.key = key;
     scan.press = held.press = ++press_number;
@@ -215,6 +221,11 @@ static struct key_trace *reserve_trace(void)
     return NULL;
 }
 
+static bool slow_detail(const struct key_trace *t)
+{
+    return t->level || t->rc < 0 || t->scan.unknown || (t->requested && !t->sent);
+}
+
 static void finish_trace(struct key_trace *t)
 {
     if (__atomic_sub_fetch(&t->owners, 1, __ATOMIC_ACQ_REL)) return;
@@ -227,7 +238,8 @@ static void finish_trace(struct key_trace *t)
         if (audio > peak) peak = audio;
     }
     t->level = peak >= 200000 ? 200 : peak >= 100000 ? 100 : peak >= 50000 ? 50 : 0;
-    bool detail = t->level || t->rc < 0 || t->scan.unknown || (t->requested && !t->sent);
+    /* A fast click following a late one can also have an abnormal interval. */
+    bool detail = t->requested || slow_detail(t);
     __atomic_store_n(&slot_state[t - responses], detail ? SLOT_READY : SLOT_FREE, __ATOMIC_RELEASE);
 }
 
@@ -250,7 +262,13 @@ void key_diag_switch(const char *to, uint32_t elapsed_us)
 
 struct key_trace *key_diag_audio_request(uint32_t request_us)
 {
+    /* Called under the playback request mutex. */
+    static uint32_t last_request;
+    uint32_t gap = last_request ? request_us - last_request : 0;
+    last_request = request_us;
     if (!current || current->requested) return NULL;
+    current->request_gap_us = gap;
+    current->buf_total = current->buf_remain = -1;
     current->requested = true;
     current->request = request_us;
     ++current->owners; /* Still private until audio_play releases its request lock. */
@@ -286,10 +304,29 @@ void key_diag_audio_config(struct key_trace *t, const struct key_ao *c)
     if (t) t->ao = *c;
 }
 
+/* Capture the AO return separately from the diagnostic query. Neither timestamp
+ * is a measurement of when the speaker becomes audible. */
+void key_diag_audio_send(struct key_trace *t, uint32_t start_us, uint32_t end_us,
+                         int total, int remain, uint32_t query_us, bool ok)
+{
+    static uint32_t last_send; /* Playback worker only. */
+    t->send_measured = true;
+    t->send_us = end_us - start_us;
+    t->send_end = end_us;
+    t->buf_total = total;
+    t->buf_remain = remain;
+    t->query_us = query_us;
+    if (ok) {
+        t->send_gap_us = last_send ? end_us - last_send : 0;
+        last_send = end_us;
+        key_diag_max(KD_FIRST_US, end_us - t->request);
+    }
+}
+
 void key_diag_audio_done(struct key_trace *t, const char *result, bool sent)
 {
     if (!t) return;
-    t->audio_us = key_diag_us() - t->request;
+    t->audio_us = (t->send_measured ? t->send_end : key_diag_us()) - t->request;
     t->audio = result;
     t->sent = sent;
     finish_trace(t);
@@ -300,6 +337,16 @@ static void report_responses(unsigned window)
     for (unsigned i = 0; i < RESPONSE_SLOTS; ++i) {
         if (__atomic_load_n(&slot_state[i], __ATOMIC_ACQUIRE) != SLOT_READY) continue;
         const struct key_trace *t = &responses[i];
+        if (t->requested) {
+            printf("[KDIAG] w=%u click id=%u page=%s down_gap_us=%u req_gap_us=%u send_gap_us=%u "
+                   "ao_at_us=%u send_us=%u buf_total=%d buf_remain=%d query_us=%u result=%s\n",
+                   window, t->id, t->page, t->scan.down_gap_us, t->request_gap_us, t->send_gap_us,
+                   t->send_end, t->send_us, t->buf_total, t->buf_remain, t->query_us, t->audio);
+        }
+        if (!slow_detail(t)) {
+            __atomic_store_n(&slot_state[i], SLOT_FREE, __ATOMIC_RELEASE);
+            continue;
+        }
         const struct key_ao *c = &t->ao;
         printf("[KDIAG] w=%u slow id=%u level_ms=%u age_ms=%u page=%s to=%s phase=%s "
                "poll_us=%u read_us=%u unknown=%u post_us=%u queue_us=%u global_us=%u "
@@ -317,12 +364,13 @@ static void report_responses(unsigned window)
             printf("[KDIAG] w=%u stages id=%u press=%u work_us=%u sleep_us=%u "
                    "quit_us=%u layer_us=%u enter_us=%u icon_us=%u font_us=%u widget_us=%u "
                    "command_us=%u card_draw_us=%u user_save_us=%u config_save_us=%u "
-                   "fb_lock_us=%u fb_get_us=%u fb_draw_us=%u fb_put_us=%u\n",
+                   "bg_us=%u clock_us=%u fb_lock_us=%u fb_get_us=%u fb_draw_us=%u fb_put_us=%u\n",
                    window, t->id, t->scan.press, t->scan.work_us, t->scan.sleep_us,
                    t->stage[KD_QUIT], t->stage[KD_LAYER], t->stage[KD_ENTER],
                    t->stage[KD_ICON], t->stage[KD_FONT], t->stage[KD_WIDGET],
                    t->stage[KD_COMMAND], t->stage[KD_CARD_DRAW], t->stage[KD_USER_SAVE],
-                   t->stage[KD_CONFIG_SAVE], t->display.lock, t->display.get,
+                   t->stage[KD_CONFIG_SAVE], t->stage[KD_BACKGROUND], t->stage[KD_CLOCK],
+                   t->display.lock, t->display.get,
                    t->display.draw, t->display.put);
         }
         __atomic_store_n(&slot_state[i], SLOT_FREE, __ATOMIC_RELEASE);
@@ -480,6 +528,35 @@ void key_diag_display(uint32_t start_us, int result, struct key_fb fb)
     key_diag_max(KD_TOTAL_US, end - first_post);
 }
 
+/* GPIO writers are serialized by the amplifier mutex. The reporter never
+ * takes that lock, even while the UART is blocked. */
+enum { AMP_SLOTS = 32 };
+struct amp_event { uint32_t at; bool on, ok; };
+static struct amp_event amp_events[AMP_SLOTS];
+static unsigned amp_written, amp_read;
+
+void key_diag_amplifier(bool on, bool ok)
+{
+    unsigned n = __atomic_load_n(&amp_written, __ATOMIC_RELAXED);
+    if (n - __atomic_load_n(&amp_read, __ATOMIC_ACQUIRE) >= AMP_SLOTS) {
+        KD_INC(KD_AMP_DROP);
+        return;
+    }
+    amp_events[n % AMP_SLOTS] = (struct amp_event){key_diag_us(), on, ok};
+    __atomic_store_n(&amp_written, n + 1, __ATOMIC_RELEASE);
+}
+
+static void report_amplifier(unsigned window)
+{
+    unsigned limit = __atomic_load_n(&amp_written, __ATOMIC_ACQUIRE);
+    unsigned n = __atomic_load_n(&amp_read, __ATOMIC_RELAXED);
+    while (n != limit) {
+        struct amp_event e = amp_events[n++ % AMP_SLOTS];
+        __atomic_store_n(&amp_read, n, __ATOMIC_RELEASE);
+        printf("[KDIAG] w=%u amp at_us=%u on=%u ok=%u\n", window, e.at, e.on, e.ok);
+    }
+}
+
 static void report(unsigned window)
 {
     unsigned m[KD_COUNT];
@@ -492,6 +569,7 @@ static void report(unsigned window)
     unsigned limit = __atomic_load_n(&published, __ATOMIC_ACQUIRE);
     unsigned next = __atomic_load_n(&consumed, __ATOMIC_RELAXED);
     /* A late audio result or release can arrive in an otherwise idle window. */
+    report_amplifier(window);
     report_holds(window);
     report_responses(window);
     if (next == limit && !active && m[KD_POLL_US] < 30000) {
@@ -517,6 +595,12 @@ static void report(unsigned window)
            m[KD_SHORT], m[KD_BYTES], m[KD_FIRST_US], m[KD_END], m[KD_END_US],
            m[KD_COMPLETE], m[KD_INTERRUPTED], m[KD_TAIL_CUT], m[KD_FLUSH], m[KD_FLUSH_FAIL],
            m[KD_PROTECTED_PROMPT], m[KD_YIELD_PROMPT]);
+    if (m[KD_AMP_REUSE] || m[KD_AMP_CANCEL] || m[KD_AMP_DROP])
+        printf("[KDIAG] w=%u amp_stats reuse=%u cancel=%u drop=%u\n",
+               window, m[KD_AMP_REUSE], m[KD_AMP_CANCEL], m[KD_AMP_DROP]);
+    if (m[KD_PAGE_RESET] || m[KD_RESET_DOWN] || m[KD_RESET_UP] || m[KD_RESET_LONG] || m[KD_RESET_OTHER])
+        printf("[KDIAG] w=%u reset down=%u up=%u long=%u other=%u\n",
+               window, m[KD_RESET_DOWN], m[KD_RESET_UP], m[KD_RESET_LONG], m[KD_RESET_OTHER]);
     if (m[KD_AO_OPEN] || m[KD_AO_UP] || m[KD_AO_DOWN] || m[KD_AO_REUSE] || m[KD_AO_OTHER] || m[KD_AO_FAIL])
         printf("[KDIAG] w=%u ao open=%u open_us=%u up_8_16=%u up_us=%u down_16_8=%u down_us=%u "
                "reuse=%u reuse_us=%u other=%u other_us=%u config_err=%u ao_lock_us=%u format_us=%u settings_us=%u\n",
@@ -560,7 +644,7 @@ void key_diag_start(int tone_index)
         return;
     }
     pthread_detach(thread);
-    puts("[KDIAG] TABA window=3s durations=max_us del_trace=v6 slow_ms=50/100/200 prompts_hz=16000");
+    puts("[KDIAG] TABA window=3s durations=max_us del_trace=v7 slow_ms=50/100/200 prompts_hz=16000");
     fflush(stdout);
 }
 #endif

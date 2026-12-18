@@ -3,9 +3,66 @@
 #include "rom.h"
 #include "layout_base.h"
 #include "gpio_control.h"
+#include "key_diag.h"
 
 static analog_clock standy_clock;
-// extern bool key_num_flag;
+static KEY_INDEX standby_held_key = KEY_INDEX_NONE;
+static struct ak_timeval standby_key_press_start_time;
+
+static void standby_clock_update(bool force)
+{
+	static int last_minute = -1;
+	static int last_second = -1;
+	static int last_date = -1;
+	struct ak_date date;
+	if (ak_get_localdate(&date) != AK_SUCCESS)
+	{
+		/* 进页时读取失败，下一次读到时间后仍需绘制整组时钟。 */
+		if (force)
+			last_minute = last_date = -1;
+		return;
+	}
+
+	int minute = date.hour * 60 + date.minute;
+	if (force || minute != last_minute || date.second != last_second)
+	{
+		analog_clock_update();
+		last_second = date.second;
+	}
+	if (force || minute != last_minute)
+	{
+		/* 模拟钟的右边界为 x=359，数字时间独立擦除。 */
+		position pos = {{364, 8}, {110, 54}};
+		text clock_text;
+		char value[16];
+		snprintf(value, sizeof(value), "%02d:%02d", date.hour, date.minute);
+		text_init(&clock_text, &pos, 32);
+		clock_text.erase = true;
+		text_display(&clock_text, value);
+		last_minute = minute;
+	}
+
+	/* RTC 的月和日从 0 开始，换历和显示时均从 1 开始。 */
+	if (date.month < 0 || date.month > 11 || date.day < 0 || date.day > 30)
+		return;
+	int today = date.year * 10000 + (date.month + 1) * 100 + date.day + 1;
+	if (force || today != last_date)
+	{
+		bool persian = language_get() == language_persian;
+		long ymd[3] = {date.year, date.month + 1, date.day + 1};
+		if (persian)
+			gregorian_to_jalali(date.year, date.month + 1, date.day + 1, ymd);
+
+		position pos = {{364, 62}, {110, 34}};
+		text date_text;
+		char value[16];
+		snprintf(value, sizeof(value), "%04ld/%02ld/%02ld", ymd[0], ymd[1], ymd[2]);
+		text_init(&date_text, &pos, persian ? 24 : 20);
+		date_text.erase = true;
+		text_display(&date_text, value);
+		last_date = today;
+	}
+}
 
 /***
  * 描述: 返回息屏界面
@@ -19,27 +76,26 @@ void goto_layout_standby(void)
 static void layout_standby_enter(void)
 {
 	LOG_WHITE(">>> enter layout standby \n\r");
-	// key_num_flag = true;
+	standby_held_key = KEY_INDEX_NONE;
+	amplifier_standby_begin();
 	StandbyClass.data_init();
-	StandbyClass.bg_show();
+	KD_STAGE(KD_BACKGROUND, StandbyClass.bg_show());
 	StandbyClass.key_register();
 	standby_timer_close();
 
-	analog_clock_init(&standy_clock);
-	analog_clock_update();
-	amplifier_gpio_control(false);
+	KD_STAGE(KD_CLOCK, analog_clock_init(&standy_clock));
+	KD_STAGE(KD_CLOCK, standby_clock_update(true));
 }
 
 static void layout_standby_quit(void)
 {
 
 	LOG_WHITE(">>> quit layout standby  \n\r");
-	// key_num_flag = false;
-	bg_img_init();
+	/* Both clocks draw to the GUI layer. The TABA background stays in place. */
 	standby_timer_open(0, NULL);
 
 	amplifier_gpio_control(true);
-	analog_clock_deinit();
+	KD_STAGE(KD_CLOCK, analog_clock_deinit());
 }
 
 static void standby_bg_display(void)
@@ -127,47 +183,57 @@ static void standby_key_down_up(void)
 	os_layout_goto(&layout_dial);
 }
 
-static struct ak_timeval standby_key_press_start_time;
 static void standby_key_star_down(void)
 {
+	standby_held_key = KEY_INDEX_STAR;
 	ak_get_ostime(&standby_key_press_start_time);
-}
-
-static void standby_key_star_long(void)
-{
-	struct ak_timeval cur_cpu_time;
-	ak_get_ostime(&cur_cpu_time);
-	if (ak_diff_ms_time(&cur_cpu_time, &standby_key_press_start_time) >= 3000)
-	{
-		PasswordClass.trigger_mode = INPUT_UNLOCK;
-		os_layout_goto(&layout_password);
-	}
-}
-
-static void standby_key_star_up(void)
-{
-	os_layout_goto(&layout_dial);
 }
 
 static void standby_key_pound_down(void)
 {
+	standby_held_key = KEY_INDEX_POUND;
 	ak_get_ostime(&standby_key_press_start_time);
+}
+
+/* 只响应待机页自己收到的按下事件，避免跨页松手误唤醒。 */
+static void standby_key_check(KEY_INDEX key, KEY_STATE state)
+{
+	if (standby_held_key != key)
+		return;
+
+	struct ak_timeval now;
+	ak_get_ostime(&now);
+	if (ak_diff_ms_time(&now, &standby_key_press_start_time) >= PASSWORD_HOLD_MS)
+	{
+		standby_held_key = KEY_INDEX_NONE;
+		PasswordClass.trigger_mode = key == KEY_INDEX_STAR ? INPUT_UNLOCK : INPUT_SETTING;
+		os_layout_goto(&layout_password);
+	}
+	else if (state == KEY_STATE_UP)
+	{
+		standby_held_key = KEY_INDEX_NONE;
+		os_layout_goto(&layout_dial);
+	}
+}
+
+static void standby_key_star_long(void)
+{
+	standby_key_check(KEY_INDEX_STAR, KEY_STATE_LONG_DOWN);
+}
+
+static void standby_key_star_up(void)
+{
+	standby_key_check(KEY_INDEX_STAR, KEY_STATE_UP);
 }
 
 static void standby_key_pound_long(void)
 {
-	struct ak_timeval cur_cpu_time;
-	ak_get_ostime(&cur_cpu_time);
-	if (ak_diff_ms_time(&cur_cpu_time, &standby_key_press_start_time) >= 3000)
-	{
-		PasswordClass.trigger_mode = INPUT_SETTING;
-		os_layout_goto(&layout_password);
-	}
+	standby_key_check(KEY_INDEX_POUND, KEY_STATE_LONG_DOWN);
 }
 
 static void standby_key_pound_up(void)
 {
-	os_layout_goto(&layout_dial);
+	standby_key_check(KEY_INDEX_POUND, KEY_STATE_UP);
 }
 
 static void standby_key_guard_up(void)
@@ -199,7 +265,7 @@ static void standby_key_register(void)
 
 	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, standby_key_star_down);
 	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_LONG_DOWN, standby_key_star_long);
-	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, standby_key_star_up);
+	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_UP, standby_key_star_up);
 
 	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_UP, standby_key_pound_up);
 	key_touch_handle_register(KEY_INDEX_POUND, KEY_STATE_LONG_DOWN, standby_key_pound_long);
@@ -215,20 +281,13 @@ static void standby_data_init(void)
 	SystemSetClass.cur_focus.main = LANGUAGE_SET_FOCUS;
 	SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
 	SwipingCard.mode = CARD_IDLE_MODE;
-	amplifier_gpio_control(false);
 }
 
 static void layout_standby_timer(void)
 {
-	// 新增：每秒更新时钟显示
-	struct ak_date date;
-	static int Prev_Sec_Time = -1; // 记录上一秒，避免重复更新
-	ak_get_localdate(&date);	   // 获取当前时间
-	if (date.second != Prev_Sec_Time)
-	{
-		Prev_Sec_Time = date.second;
-		analog_clock_update(); // 每秒更新时钟指针
-	}
+	if (standby_held_key == KEY_INDEX_NONE)
+		amplifier_standby_poll();
+	standby_clock_update(false);
 }
 
 static void layout_standy_init(void)

@@ -19,10 +19,10 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Calling Guard ...", "در حال تماس با نگهبان ..."},
 		{"No Answer", "بدون پاسخ"},
 		// layout password font
-		{"PASSWORD:", "رمز عبور"}, // 10
-		{"Enter Old Password:", "رمز قدیم وارد شود"},
-		{"Enter New Password:", "رمز جدید وارد شود"},
-		{"Please Input the new password again", "رمز جدید دوباره وارد شود"},
+		{"Please Enter a %d-Digit Password:", "رمز عبور  ×%d"},
+		{"Enter Old %d-Digit Password:", "رمز قدیم وارد شود  ×%d"},
+		{"Enter New %d-Digit Password:", "رمز جدید وارد شود  ×%d"},
+		{"Re-enter New %d-Digit Password:", "رمز جدید دوباره وارد شود  ×%d"},
 		{"Old password Error", "رمز قدیم اشتباه است"},
 		{"Success", "موفق"},
 		{"Welcome", "خوش آمدی"},

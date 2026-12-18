@@ -4,11 +4,12 @@
 #include "ak_mem.h"
 #include "key_diag.h"
 #include <string.h>
+#include <stdint.h>
 #include <time.h>
 
 extern bool audio_output_tone_open(enum ak_audio_channel_type ch, enum ak_audio_sample_rate rate,
                                    int vol, int gain, struct key_trace *trace);
-extern bool audio_output_tone_write(unsigned char *data, int len, int *written);
+extern bool audio_output_tone_write(unsigned char *data, int len, int *written, struct key_trace *trace);
 extern bool audio_output_tone_flush(void);
 extern void audio_output_tone_close(void);
 extern unsigned char *rom_base_addres;
@@ -33,6 +34,36 @@ static bool active, close_requested;
 static enum audio_play_policy active_policy;
 static audio_info *audio_play_info;
 static int audio_play_number;
+static int64_t click_until_ms;
+
+static int64_t monotonic_ms(void)
+{
+	struct timespec now;
+	if(clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
+	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* AO can queue several short clicks. Estimate their end without stalling
+ * playback or treating the SDK's reported byte count as a drain signal. */
+static void note_click_tail(const audio_info *info)
+{
+	int64_t now = monotonic_ms();
+	if(now < 0 || !info->rate || !info->ch) return;
+	int bytes_per_sec = 2 * info->rate * info->ch;
+	int ms = (info->size * 1000 + bytes_per_sec - 1) / bytes_per_sec;
+	ak_thread_mutex_lock(&audio_play_mutex);
+	if(click_until_ms < now) click_until_ms = now;
+	click_until_ms += ms;
+	ak_thread_mutex_unlock(&audio_play_mutex);
+}
+
+bool audio_play_busy_or_tail(void)
+{
+	ak_thread_mutex_lock(&audio_play_mutex);
+	bool busy = active || pending.index >= 0 || (click_until_ms && monotonic_ms() < click_until_ms);
+	ak_thread_mutex_unlock(&audio_play_mutex);
+	return busy;
+}
 
 static bool interrupted(void)
 {
@@ -134,7 +165,7 @@ static void audio_play_pcm(struct play_request *req, const audio_info *info)
 			len *= 2;
 		}
 		int written;
-		if(!audio_output_tone_write(frame, len, &written))
+		if(!audio_output_tone_write(frame, len, &written, req->trace))
 		{
 #if KEY_DIAG
 			if(tone)
@@ -150,7 +181,7 @@ static void audio_play_pcm(struct play_request *req, const audio_info *info)
 		{
 			if(offset == 0)
 			{
-				KD_ELAPSED(KD_FIRST_US, req->request_us);
+				if(!req->trace) KD_ELAPSED(KD_FIRST_US, req->request_us);
 				trace_result(req, "submitted", true);
 			}
 			KD_INC(KD_FRAME);
@@ -170,7 +201,11 @@ static void audio_play_pcm(struct play_request *req, const audio_info *info)
 #endif
 		/* Leave a single-frame click queued in AO, as on the original panel.
 		 * A following key must not clear its tail or wait for a timer. */
-		if(info->size <= 4096) return;
+		if(info->size <= 4096)
+		{
+			if(req->policy == AUDIO_PLAY_CLICK) note_click_tail(info);
+			return;
+		}
 		/* AO is configured for signed 16-bit PCM. Count time spent sending. */
 		if(!timed || !info->rate || !info->ch) return;
 		long ms = ((long long)info->size * 1000) / (2 * info->rate * info->ch);
@@ -249,7 +284,7 @@ static enum mad_flow mp3_output(void *data, struct mad_header const *header, str
 		if(size == sizeof(sample_buffer) || i + 1 == pcm->length)
 		{
 			int written;
-			if(interrupted() || !audio_output_tone_write(sample_buffer, size, &written))
+			if(interrupted() || !audio_output_tone_write(sample_buffer, size, &written, NULL))
 				return MAD_FLOW_STOP;
 			size = 0;
 		}

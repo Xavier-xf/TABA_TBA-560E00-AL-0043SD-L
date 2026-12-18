@@ -12,6 +12,11 @@
 #include "uart.h"
 
 static unsigned long now_ms = 10000;
+STR_IntercomClass Intercom;
+static bool audio_busy, testing_amp, fail_amp;
+static unsigned amp_writes, settle_ms;
+static GPIO_LEVEL amp_output;
+bool audio_play_busy_or_tail(void) { return audio_busy; }
 
 /* Run the real worker on a host pthread. Only one side of the semaphore handoff
  * runs at a time. Its actual condvar deadline (not a test-side pulse model)
@@ -65,6 +70,11 @@ static void park_until(pthread_cond_t *c, unsigned long deadline_ms)
 }
 int __wrap_nanosleep(const struct timespec *req, struct timespec *rem)
 {
+    if (testing_amp) {
+        settle_ms += ms_ceil(req);
+        now_ms += ms_ceil(req);
+        return 0;
+    }
     park_until(NULL, now_ms + ms_ceil(req));  /* Worker backs off after a failed LOW. */
     return 0;
 }
@@ -106,6 +116,13 @@ static unsigned int highs, lows, fail_lows;
 bool gpio_set(const int pin, GPIO_LEVEL level)
 {
     assert(level == GPIO_LEVEL_LOW || level == GPIO_LEVEL_HIGH);
+    if (pin == IO_AMPLIFIER_CTRL) {
+        assert(testing_amp);
+        ++amp_writes;
+        if (fail_amp) return false;
+        amp_output = level;
+        return true;
+    }
     if (pin == IO_CAMERA_POWER_CTRL) return true;
     assert(pin == IO_LOCK_CTRL);
     if (level == GPIO_LEVEL_HIGH) {
@@ -311,12 +328,53 @@ static void test_low_retry(void)
     assert(lock_level == GPIO_LEVEL_LOW);
 }
 
+static void test_amplifier(void)
+{
+    testing_amp = true;
+    assert(amplifier_gpio_control(false) && amp_output == GPIO_LEVEL_HIGH);
+    amplifier_prepare_click();
+    amplifier_prepare_click();
+    assert(amp_writes == 2 && settle_ms == 20 && amp_output == GPIO_LEVEL_LOW);
+
+    amplifier_standby_begin();
+    now_ms += 299;
+    amplifier_standby_poll();
+    assert(amp_writes == 2);
+    assert(amplifier_gpio_control(true));  /* Wake before the deadline. */
+    now_ms += 100;
+    amplifier_standby_poll();
+    assert(amp_writes == 2);
+
+    amplifier_standby_begin();
+    now_ms += 300;
+    audio_busy = true;
+    amplifier_standby_poll();
+    audio_busy = false;
+    Intercom.status = INT_TALK;
+    amplifier_standby_poll();
+    assert(amp_writes == 2);
+    Intercom.status = INT_IDLE;
+    fail_amp = true;
+    amplifier_standby_poll();
+    assert(amp_writes == 3 && amp_output == GPIO_LEVEL_LOW);
+    fail_amp = false;
+    amplifier_standby_poll();
+    assert(amp_writes == 4 && amp_output == GPIO_LEVEL_HIGH);
+
+    assert(amplifier_gpio_control(true));  /* UI opened the amp first. */
+    now_ms += 8;
+    amplifier_prepare_click();
+    assert(amp_writes == 5 && settle_ms == 32);
+    assert(!highs && !lows);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     alarm(10);  /* Diagnose a stalled worker instead of hanging the test suite. */
     assert(sem_init(&resume, 0, 0) == 0 && sem_init(&parked, 0, 0) == 0);
     if (!strcmp(argv[1], "password")) test_password();
+    else if (!strcmp(argv[1], "amplifier")) test_amplifier();
     else if (!strcmp(argv[1], "card")) test_card();
     else if (!strcmp(argv[1], "overlap")) test_overlap();
     else if (!strcmp(argv[1], "low-retry")) test_low_retry();

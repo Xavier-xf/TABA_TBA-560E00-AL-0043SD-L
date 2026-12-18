@@ -1,6 +1,8 @@
 #ifndef LAYOUT_PASSWORD_H
 #define LAYOUT_PASSWORD_H
 
+#define PASSWORD_HOLD_MS 3000
+
 typedef enum
 {
 	INPUT_UNLOCK,

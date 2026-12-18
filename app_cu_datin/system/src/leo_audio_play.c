@@ -43,7 +43,7 @@ static void audio_play_finish_func(void)
  ***/
 void touch_sound_play(void)
 {
-    audio_play_with_policy(RING_TOUCH_TONE, 45, audio_play_start_func, audio_play_finish_func,
+    audio_play_with_policy(RING_TOUCH_TONE, 45, amplifier_prepare_click, NULL,
                            AUDIO_PLAY_CLICK);
 }
 void touch_sound_num_play(enum ring_index index)

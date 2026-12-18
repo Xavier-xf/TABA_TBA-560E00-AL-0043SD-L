@@ -27,17 +27,19 @@ enum key_metric {
     KD_AO_LOCK_US, KD_AO_FORMAT_US, KD_AO_SETTINGS_US,
     KD_SCAN_WORK_US, KD_SCAN_SLEEP_US, KD_GPIO_US, KD_HOLD_DROP,
     KD_PROTECTED_PROMPT, KD_YIELD_PROMPT,
+    KD_RESET_DOWN, KD_RESET_UP, KD_RESET_LONG, KD_RESET_OTHER,
+    KD_AMP_REUSE, KD_AMP_CANCEL, KD_AMP_DROP,
     KD_COUNT
 };
 
 struct key_scan {
-    uint32_t gap_us, read_us, work_us, sleep_us;
+    uint32_t gap_us, read_us, work_us, sleep_us, down_gap_us;
     unsigned unknown, press;
 };
 
 enum key_stage {
     KD_QUIT, KD_LAYER, KD_ENTER, KD_ICON, KD_FONT, KD_WIDGET, KD_COMMAND,
-    KD_CARD_DRAW, KD_USER_SAVE, KD_CONFIG_SAVE, KD_STAGE_COUNT
+    KD_CARD_DRAW, KD_USER_SAVE, KD_CONFIG_SAVE, KD_BACKGROUND, KD_CLOCK, KD_STAGE_COUNT
 };
 
 struct key_fb {
@@ -72,6 +74,9 @@ void key_diag_switch(const char *to, uint32_t elapsed_us);
 struct key_trace *key_diag_audio_request(uint32_t request_us);
 void key_diag_audio_wake(struct key_trace *trace, uint32_t wake_us);
 void key_diag_audio_config(struct key_trace *trace, const struct key_ao *config);
+void key_diag_audio_send(struct key_trace *trace, uint32_t start_us, uint32_t end_us,
+                         int total, int remain, uint32_t query_us, bool ok);
+void key_diag_amplifier(bool on, bool ok);
 void key_diag_audio_done(struct key_trace *trace, const char *result, bool sent);
 void key_diag_dispatched(void);
 void key_diag_dial_digit(int full);

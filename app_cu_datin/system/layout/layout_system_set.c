@@ -1,6 +1,7 @@
 #include "ui_api.h"
 #include "rom.h"
 #include "layout_base.h"
+#include "key_diag.h"
 #include "gpio_control.h"
 
 /* 语言 */
@@ -224,12 +225,10 @@ static void display_current_system_set_focus(void)
 		icon_init(&focus, &pos, &res);
 		icon_display(&focus);
 	}
-	system_set_lang_bracket_icon_display();
 }
 
 static void system_set_focus_display(void)
 {
-	clear_prev_system_set_focus();
 	display_current_system_set_focus();
 }
 
@@ -363,6 +362,7 @@ static void system_set_key_star_up(void)
 		if (SystemSetClass.cur_focus.layer == SYSTEM_SET_LANG_LAYER)
 		{
 			SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
+			system_set_lang_bracket_icon_display();
 		}
 		display_current_system_set_focus();
 	}
@@ -391,6 +391,7 @@ static void system_set_key_ring_up(void)
 			if (SystemSetClass.cur_focus.main == LANGUAGE_SET_FOCUS)
 			{
 				SystemSetClass.cur_focus.layer = SYSTEM_SET_LANG_LAYER;
+				system_set_lang_bracket_icon_display();
 			}
 			display_current_system_set_focus();
 		}
@@ -400,9 +401,13 @@ static void system_set_key_ring_up(void)
 		if (SystemSetClass.cur_focus.layer == SYSTEM_SET_LANG_LAYER)
 		{
 			LOG_BLUE("lag -> main \n");
-			set_int_conf(LANGUAGE, language_get());
-			user_data_save();
+			if (get_int_conf(LANGUAGE) != language_get())
+			{
+				KD_STAGE(KD_CONFIG_SAVE, set_int_conf(LANGUAGE, language_get()));
+				KD_STAGE(KD_USER_SAVE, user_data_save());
+			}
 			SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
+			system_set_lang_bracket_icon_display();
 			display_current_system_set_focus();
 		}
 		else if (SystemSetClass.cur_focus.layer == SYSTEM_SET_RESET_LAYER)
@@ -443,9 +448,9 @@ static void layout_system_set_enter(void)
 {
 	LOG_WHITE(">>> enter layout system set \n\r");
 
-	SystemSetClass.widget_show.icon();
-	SystemSetClass.widget_show.font();
-	SystemSetClass.widget_show.focus();
+	KD_STAGE(KD_ICON, SystemSetClass.widget_show.icon());
+	KD_STAGE(KD_FONT, SystemSetClass.widget_show.font());
+	KD_STAGE(KD_WIDGET, SystemSetClass.widget_show.focus());
 	SystemSetClass.key_register();
 }
 
@@ -453,7 +458,8 @@ static void layout_system_set_quit(void)
 {
 	LOG_WHITE(">>> quit layout system set \n\r");
 
-	set_int_conf(LANGUAGE, language_get());
+	if (get_int_conf(LANGUAGE) != language_get())
+		KD_STAGE(KD_CONFIG_SAVE, set_int_conf(LANGUAGE, language_get()));
 }
 
 static void layout_system_set_timer(void)

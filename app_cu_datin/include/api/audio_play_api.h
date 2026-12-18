@@ -26,6 +26,8 @@ void audio_play_with_policy(int index, int vol, void (*start_callback)(void),
 void audio_play(int index,int vol,void(*start_callback)(void),void(*finish_callback)(void));
 
 bool is_audio_play_ing(void);
+/* Includes the estimated end of queued single-frame clicks. */
+bool audio_play_busy_or_tail(void);
 
 void audio_play_stop(void);
 

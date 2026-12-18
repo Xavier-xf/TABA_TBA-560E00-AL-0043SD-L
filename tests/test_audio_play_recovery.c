@@ -128,6 +128,12 @@ int ak_ao_clear_frame_buffer(int id)
     ++flushes;
     return fail == FLUSH ? -1 : 0;
 }
+int ak_ao_get_buf_status(int id, struct ak_dev_buf_status *buf)
+{
+    assert(KEY_DIAG && id == live && id >= 0 && frames == 1 && tone == KEY);
+    *buf = (struct ak_dev_buf_status){16384, 4096};
+    return 0;
+}
 int ak_ao_send_frame(int id, unsigned char *data, int len, int *played)
 {
     if (!offset) EXPECT_CALL(FRAME);
@@ -245,6 +251,9 @@ static void play(int index, int failure, int expected)
                              failure == OPEN || failure == RESET ? "open_err" : "submitted";
         assert(!strcmp(trace->audio, result) && trace->ao.to_hz == output_rate(tone));
         assert(trace->sent == (offset != 0));
+        assert(trace->send_measured == !!(expected & FRAME));
+        assert(trace->buf_total == (trace->sent ? 16384 : -1));
+        assert(trace->buf_remain == (trace->sent ? 4096 : -1));
         if (expected & RESET) assert(trace->ao.from_hz == output_rate(OTHER_RATE) && trace->ao.change);
         if (expected & OPEN) assert(!trace->ao.from_hz && trace->ao.change);
     }

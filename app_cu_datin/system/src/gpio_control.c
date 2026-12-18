@@ -1,4 +1,6 @@
 #include "gpio_control.h"
+#include "audio_play_api.h"
+#include "key_diag.h"
 #include "gpio_api.h"
 #include "layout_base.h"
 #include <errno.h>
@@ -234,18 +236,78 @@ bool mute_34118_gpio_control(bool status)
     return ret;
 }
 
+#define AMP_STANDBY_MS 300u
+#define AMP_SETTLE_MS 20u
+
+static pthread_mutex_t amp_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int amp_level; /* 0 means unknown, including after a failed write. */
+static uint32_t amp_opened_ms, standby_started_ms;
+static bool standby_off_pending;
+
+static bool amplifier_set_locked(bool on)
+{
+    GPIO_LEVEL level = on ? GPIO_LEVEL_LOW : GPIO_LEVEL_HIGH;
+    if (amp_level == level)
+    {
+        KD_INC(KD_AMP_REUSE);
+        return true;
+    }
+    bool ok = gpio_set(IO_AMPLIFIER_CTRL, level);
+    amp_level = ok ? level : 0;
+    if (on && ok)
+        amp_opened_ms = os_get_ms();
+#if KEY_DIAG
+    key_diag_amplifier(on, ok);
+#endif
+    return ok;
+}
+
+/* Explicit control (including monitor start/reopen) supersedes an old idle timer. */
 bool amplifier_gpio_control(bool status)
 {
-    bool ret = false;
-    if (status == true)
+    pthread_mutex_lock(&amp_mutex);
+    if (standby_off_pending)
     {
-        ret = gpio_set(IO_AMPLIFIER_CTRL, GPIO_LEVEL_LOW);
+        standby_off_pending = false;
+        KD_INC(KD_AMP_CANCEL);
     }
-    else
+    bool ok = amplifier_set_locked(status);
+    pthread_mutex_unlock(&amp_mutex);
+    return ok;
+}
+
+/* The UI may have opened the amp just before the click worker got here. */
+void amplifier_prepare_click(void)
+{
+    pthread_mutex_lock(&amp_mutex);
+    bool ok = amplifier_set_locked(true);
+    uint32_t elapsed = (uint32_t)os_get_ms() - amp_opened_ms;
+    pthread_mutex_unlock(&amp_mutex);
+    if (ok && elapsed < AMP_SETTLE_MS)
     {
-        ret = gpio_set(IO_AMPLIFIER_CTRL, GPIO_LEVEL_HIGH);
+        struct timespec delay = {0, (AMP_SETTLE_MS - elapsed) * 1000000L};
+        while (nanosleep(&delay, &delay) != 0 && errno == EINTR)
+            ;
     }
-    return ret;
+}
+
+void amplifier_standby_begin(void)
+{
+    pthread_mutex_lock(&amp_mutex);
+    standby_started_ms = os_get_ms();
+    standby_off_pending = Intercom.status == INT_IDLE;
+    pthread_mutex_unlock(&amp_mutex);
+}
+
+void amplifier_standby_poll(void)
+{
+    pthread_mutex_lock(&amp_mutex);
+    /* Playback callbacks run outside the audio request lock. Hold the GPIO
+     * lock across the idle check so a concurrent start always wins. */
+    if (standby_off_pending && (uint32_t)os_get_ms() - standby_started_ms >= AMP_STANDBY_MS &&
+        Intercom.status == INT_IDLE && !audio_play_busy_or_tail() && amplifier_set_locked(false))
+        standby_off_pending = false;
+    pthread_mutex_unlock(&amp_mutex);
 }
 
 /*************************************************************************

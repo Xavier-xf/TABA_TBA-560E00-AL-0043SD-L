@@ -5,8 +5,6 @@
 #include "rom.h"
 #include "string.h"
 
-#define LONG_PRESS_TIME (3000) // 长按触发时间阈值（毫秒）
-
 /*********************************************************************************************************
  * 函 数 名 : dial_back_ground_display
  * 功能说明 : 显示拨号界面的背景图片
@@ -589,6 +587,7 @@ struct dial_hold {
 #endif
 };
 static struct dial_hold star_hold, pound_hold;
+static bool star_started_empty;
 
 static void dial_hold_begin(struct dial_hold *hold)
 {
@@ -600,7 +599,7 @@ static void dial_hold_begin(struct dial_hold *hold)
 #endif
 }
 
-static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode)
+static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode, KEY_STATE state)
 {
 	if (!hold->active) return;
 	struct ak_timeval now;
@@ -608,12 +607,12 @@ static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode)
 	long elapsed = ak_diff_ms_time(&now, &hold->start);
 #if KEY_DIAG
 	const char *name = hold == &star_hold ? "X" : "OK";
-	if (!hold->long_seen) {
+	if (state == KEY_STATE_LONG_DOWN && !hold->long_seen) {
 		hold->long_seen = true;
 		key_diag_dial_hold(name, "LONG_START", elapsed);
 	}
 #endif
-	if (elapsed < LONG_PRESS_TIME) return;
+	if (elapsed < PASSWORD_HOLD_MS) return;
 	hold->active = false;
 #if KEY_DIAG
 	key_diag_dial_hold(name, "LONG_TRIGGER", elapsed);
@@ -632,13 +631,25 @@ static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode)
 static void dial_key_star_down(void)
 {
 	dial_hold_begin(&star_hold);
+	/* 删除最后一位时，本次松手仍停留在拨号页。 */
+	star_started_empty = DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index == 0;
 	dial_input_sub_number();
 }
 
 static void dial_key_star_up(void)
 {
-	star_hold.active = false;
 	KD_INC(KD_X_UP);
+	if (!star_hold.active) return;
+	dial_hold_check(&star_hold, INPUT_UNLOCK, KEY_STATE_UP);
+	if (!star_hold.active) return;
+	star_hold.active = false;
+	if (!star_started_empty || DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index != 0)
+		return;
+
+	/* 通话时也可能已显示拨号页，进入待机会关闭功放。 */
+	if (Intercom.status == INT_TALK || Intercom.status == INT_WAIT_ACK || Intercom.status == INT_READ_MONITOR_STATUS)
+		return;
+	goto_layout_standby();
 }
 
 /*********************************************************************************************************
@@ -650,7 +661,7 @@ static void dial_key_star_up(void)
  *********************************************************************************************************/
 static void dial_key_star_long(void)
 {
-	dial_hold_check(&star_hold, INPUT_UNLOCK);
+	dial_hold_check(&star_hold, INPUT_UNLOCK, KEY_STATE_LONG_DOWN);
 }
 
 /*********************************************************************************************************
@@ -679,7 +690,7 @@ static void dial_key_pound_up(void)
  *********************************************************************************************************/
 static void dial_key_pound_long(void)
 {
-	dial_hold_check(&pound_hold, INPUT_SETTING);
+	dial_hold_check(&pound_hold, INPUT_SETTING, KEY_STATE_LONG_DOWN);
 }
 
 /*********************************************************************************************************

@@ -131,13 +131,30 @@ bool audio_output_tone_open(enum ak_audio_channel_type ch, enum ak_audio_sample_
 	return output_open(ch, rate, vol, gain, true, trace);
 }
 
-static bool output_write(unsigned char *data, int len, int *written, bool tone)
+static bool output_write(unsigned char *data, int len, int *written, bool tone,
+                         struct key_trace *trace)
 {
 	*written = 0;
 	ak_thread_mutex_lock(&audio_output_mutex);
 	if(!tone) tone_owner = false;
-	bool ok = audio_output_devices_open_check() && (!tone || tone_owner) &&
-		ak_ao_send_frame(audio_output_handle_id, data, len, written) == 0;
+	bool ok = audio_output_devices_open_check() && (!tone || tone_owner);
+	if(ok)
+	{
+#if KEY_DIAG
+		uint32_t start = trace ? key_diag_us() : 0;
+#endif
+		ok = ak_ao_send_frame(audio_output_handle_id, data, len, written) == 0;
+#if KEY_DIAG
+		if(trace)
+		{
+			uint32_t end = key_diag_us();
+			struct ak_dev_buf_status buf = {0};
+			bool known = ok && ak_ao_get_buf_status(audio_output_handle_id, &buf) == 0;
+			key_diag_audio_send(trace, start, end, known ? buf.buf_total_len : -1,
+			                    known ? buf.buf_remain_len : -1, ok ? key_diag_us() - end : 0, ok);
+		}
+#endif
+	}
 	ak_thread_mutex_unlock(&audio_output_mutex);
 	return ok;
 }
@@ -145,12 +162,12 @@ static bool output_write(unsigned char *data, int len, int *written, bool tone)
 bool audio_output_write(unsigned char *data, int len)
 {
 	int written;
-	return output_write(data, len, &written, false);
+	return output_write(data, len, &written, false, NULL);
 }
 
-bool audio_output_tone_write(unsigned char *data, int len, int *written)
+bool audio_output_tone_write(unsigned char *data, int len, int *written, struct key_trace *trace)
 {
-	return output_write(data, len, written, true);
+	return output_write(data, len, written, true, trace);
 }
 
 bool audio_output_tone_flush(void)

@@ -6,6 +6,8 @@
 #include "leo_audio_play.h"
 #include "key_diag.h"
 
+#define PASSWORD_DIGITS 6
+
 static char password_error_count = 0;
 static char show_password_status_count = 0;
 static unsigned long long error_delay_start_time = 0;
@@ -13,268 +15,112 @@ static bool in_delay_mode = false;
 
 static int password_record_error(void);
 
-/* ********** widget display fun start ********** */
-/*********************************************************************************************************
- * 函 数 名 : password_dialog_display
- * 功能说明 : 显示密码输入相关的对话框控件
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 根据触发模式决定是否显示第二个密码对话框
- *********************************************************************************************************/
-static void password_dialog_display(void)
+/* 提示、掩码、状态行分区，所有局部擦除均在 y=193 的底栏上方。 */
+static const position password_status_pos = {{16, 155}, {448, 34}};
+static int displayed_seconds = -1;
+
+static bool password_is_edit(void)
 {
-	widget_dialog_box_display(PasswordClass.dialog_box[ENUM_PASSWORD_DIALOG_BOX1]);
-	if (PasswordClass.trigger_mode != INPUT_UNLOCK && PasswordClass.trigger_mode != INPUT_SETTING)
-		widget_dialog_box_display(PasswordClass.dialog_box[ENUM_PASSWORD_DIALOG_BOX2]);
+	return PasswordClass.trigger_mode != INPUT_UNLOCK && PasswordClass.trigger_mode != INPUT_SETTING;
 }
 
-/*********************************************************************************************************
- * 函 数 名 : password_icon_display
- * 功能说明 : 显示密码输入界面的图标（包含taba按钮）
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 无
- *********************************************************************************************************/
+static int password_row_y(int row)
+{
+	return password_is_edit() ? 4 + row * 75 : 35;
+}
+
 static void password_icon_display(void)
 {
 	taba_btn_display();
 }
 
-/*********************************************************************************************************
- * 函 数 名 : input_password_font_display
- * 功能说明 : 显示"输入密码"文字提示，适配英语和波斯语布局
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 英语和波斯语分别使用不同的位置和字体大小
- *********************************************************************************************************/
-static void input_password_font_display(void)
+static void password_font_display(void)
 {
-	position pos = {{33, 30}, {159, 32}};
-	text input_password;
-
-	text_init(&input_password, &pos, 26);
-	input_password.align = LEFT_MIDDLE;
-	text_display(&input_password, font_str(STR_PASSWORD_INPUT_PASSWORD));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : input_old_password_font_display
- * 功能说明 : 显示"输入旧密码"文字提示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 统一布局，适配多语言文本字符串
- *********************************************************************************************************/
-static void input_old_password_font_display(void)
-{
-	position pos = {{33, 30}, {320, 32}};
-	text old_password;
-
-	text_init(&old_password, &pos, 26);
-	old_password.align = LEFT_MIDDLE;
-	text_display(&old_password, font_str(STR_PASSWORD_INPUT_OLD_PASSWORD));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : input_new_password_font_display
- * 功能说明 : 显示"输入新密码"文字提示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 布局位置与旧密码提示区分开，便于用户识别
- *********************************************************************************************************/
-static void input_new_password_font_display(void)
-{
-	position pos = {{33, 120}, {320, 32}};
-	text new_password;
-
-	text_init(&new_password, &pos, 26);
-	new_password.align = LEFT_MIDDLE;
-	text_display(&new_password, font_str(STR_PASSWORD_INPUT_NEW_PASSWORD));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : password_wellcome_font_display
- * 功能说明 : 显示密码验证成功后的欢迎提示文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 开门成功后显示该提示
- *********************************************************************************************************/
-static void password_wellcome_font_display(void)
-{
-	position pos = {{111, 145}, {258, 45}};
-	text welcome;
-
-	text_init(&welcome, &pos, 22);
-	text_display(&welcome, font_str(STR_PASSWORD_WELCOME));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : password_error_font_display
- * 功能说明 : 显示密码输入错误的提示文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 密码验证失败时触发显示
- *********************************************************************************************************/
-static void password_error_font_display(void)
-{
-	position pos = {{111, 145}, {258, 45}};
-	text password_error;
-
-	text_init(&password_error, &pos, 22);
-	text_display(&password_error, font_str(STR_PASSWORD_ERROR));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : clear_old_password_font
- * 功能说明 : 清除旧密码输入框区域的文字显示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 根据当前焦点位置确定清除区域
- *********************************************************************************************************/
-static void clear_old_password_font(void)
-{
-	position pos;
-	if (PasswordClass.cur_focus == ENUM_PASSWORD_DIALOG_BOX1)
+	bool edit = password_is_edit();
+	bool again = PasswordClass.trigger_mode == INPUT_NEW_UNLOCK_AGAIN ||
+				 PasswordClass.trigger_mode == INPUT_NEW_SETTING_AGAIN;
+	for (int row = 0; row < (edit ? 2 : 1); ++row)
 	{
-		pos.point.x = 33;
-		pos.point.y = 57;
-		pos.vector.width = 150;
-		pos.vector.height = 40;
+		STRING_ID id = edit ? STR_PASSWORD_INPUT_OLD_PASSWORD : STR_PASSWORD_INPUT_PASSWORD;
+		if (row == ENUM_PASSWORD_DIALOG_BOX2)
+			id = again ? STR_PASSWORD_INPUT_NEW_PASSWORD_AGAIN : STR_PASSWORD_INPUT_NEW_PASSWORD;
+		char prompt[96];
+		snprintf(prompt, sizeof(prompt), font_str(id), PASSWORD_DIGITS);
+		position pos = {{33, password_row_y(row)}, {414, 36}};
+		text label;
+		text_init(&label, &pos, 22);
+		label.align = LEFT_MIDDLE;
+		label.erase = true;
+		if (row == PasswordClass.cur_focus)
+			label.font_color = 0xFFFFD740;
+		text_display(&label, prompt);
+	}
+}
+
+static void password_arrow(int row, bool visible)
+{
+	position pos = {{36 + 32 * PASSWORD_DIGITS, password_row_y(row) + 37}, {32, 32}};
+	if (!visible)
+	{
+		gui_erase(&pos, 0);
+		return;
+	}
+	icon arrow;
+	resource res = resource_get(ROM_R_IMG_SET_PAGE_FOCUS_PNG);
+	icon_init(&arrow, &pos, &res);
+	icon_display(&arrow);
+}
+
+/* 通用对话框会绘制 string1。密码只根据位数绘制，退格时恢复原占位线。 */
+static void password_cell(int row, int digit, bool filled)
+{
+	position cell = {{33 + digit * 32, password_row_y(row) + 36}, {32, 36}};
+	gui_erase(&cell, 0);
+	if (filled)
+	{
+		text star;
+		text_init(&star, &cell, language_get() == language_persian ? 32 : 28);
+		star.align = CENTER_TOP;
+		text_display(&star, "*");
 	}
 	else
 	{
-		pos.point.x = 33;
-		pos.point.y = 150;
-		pos.vector.width = 150;
-		pos.vector.height = 40;
-	}
-
-	gui_erase(&pos, 0x00000000);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : clear_password_error_font
- * 功能说明 : 清除密码错误提示文字区域的显示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 使用黑色背景擦除指定区域
- *********************************************************************************************************/
-static void clear_password_error_font(void)
-{
-	position pos = {{111, 150}, {258, 45}};
-	gui_erase(&pos, 0x00000000);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : clear_delay_message_font
- * 功能说明 : 清除密码输入错误后的延迟提示文字区域显示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 延迟倒计时结束后调用该函数清除提示
- *********************************************************************************************************/
-static void clear_delay_message_font(void)
-{
-	position pos = {{111, 150}, {258, 40}};
-	gui_erase(&pos, 0x00000000);
-}
-/* ********** widget display fun end ********** */
-
-/*********************************************************************************************************
- * 函 数 名 : password_font_display
- * 功能说明 : 根据密码触发模式显示对应的密码提示文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 不同触发模式对应显示旧密码/新密码/普通密码提示
- *********************************************************************************************************/
-static void password_font_display(void)
-{
-	switch (PasswordClass.trigger_mode)
-	{
-	case INPUT_UNLOCK:
-	case INPUT_SETTING:
-		input_password_font_display();
-		break;
-	case INPUT_OLD_UNLOCK:
-	case INPUT_OLD_SETTING:
-	case INPUT_NEW_UNLOCK:
-	case INPUT_NEW_SETTING:
-		input_old_password_font_display();
-		input_new_password_font_display();
-		break;
-	case INPUT_NEW_UNLOCK_AGAIN:
-	case INPUT_NEW_SETTING_AGAIN:
-		break;
-	default:
-		break;
+		position line = {{cell.point.x + 6, cell.point.y + 27}, {20, 2}};
+		draw_rect(&line, 0xFFFFFFFF);
 	}
 }
 
-/*********************************************************************************************************
- * 函 数 名 : input_password_dialog_box_init
- * 功能说明 : 初始化第一个密码输入对话框控件
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 包含图标、字体、光标等基础属性初始化
- *********************************************************************************************************/
-static void input_password_dialog_box_init(void)
+static void password_empty_row(int row)
 {
-	icon box;
-	STR_DialogFont font = {{0}, {0}, {0}, NULL, NULL, NULL};
-	STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, 5};
-	static char string[20];
-
-	position box_pos = {{33, 57}, {258, 56}};
-	icon_init(&box, &box_pos, NULL);
-	box.res.id = 0;
-	position pos = {{33, 57}, {180, 50}};
-	text_init(&font.text1, &pos, 40);
-	font.string1 = string;
-	font.text1.align = RIGHT_MIDDLE;
-
-	widget_dialog_box_init(PasswordClass.dialog_box[ENUM_PASSWORD_DIALOG_BOX1],
-						   &box,
-						   &font,
-						   &cursor);
+	for (int i = 0; i < PASSWORD_DIGITS; ++i)
+		password_cell(row, i, false);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : input_password_dialog_box2_init
- * 功能说明 : 初始化第二个密码输入对话框控件
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 布局位置与第一个对话框区分，用于新旧密码二次输入场景
- *********************************************************************************************************/
-static void input_password_dialog_box2_init(void)
+static void password_dialog_display(void)
 {
-	icon box;
-	STR_DialogFont font = {{0}, {0}, {0}, NULL, NULL, NULL};
-	STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, 5};
-	static char string[20];
-
-	position box_pos = {{33, 150}, {258, 56}};
-	icon_init(&box, &box_pos, NULL);
-	box.res.id = 0;
-	position pos = {{33, 150}, {180, 50}};
-	text_init(&font.text1, &pos, 40);
-	font.string1 = string;
-	font.text1.align = RIGHT_MIDDLE;
-
-	widget_dialog_box_init(PasswordClass.dialog_box[ENUM_PASSWORD_DIALOG_BOX2],
-						   &box,
-						   &font,
-						   &cursor);
+	password_empty_row(ENUM_PASSWORD_DIALOG_BOX1);
+	if (password_is_edit())
+		password_empty_row(ENUM_PASSWORD_DIALOG_BOX2);
+	password_arrow(PasswordClass.cur_focus, true);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : layout_password_init
- * 功能说明 : 密码输入布局的初始化入口函数
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 统一初始化两个密码对话框控件
- *********************************************************************************************************/
+static void password_status_display(const char *message)
+{
+	text status;
+	text_init(&status, &password_status_pos, 20);
+	status.erase = true;
+	text_display(&status, message);
+}
+
 static void layout_password_init(void)
 {
-	input_password_dialog_box_init();
-	input_password_dialog_box2_init();
+	static char input[ENUM_PASSWORD_DIALOG_BOX_TOTAL][20];
+	for (int row = 0; row < ENUM_PASSWORD_DIALOG_BOX_TOTAL; ++row)
+	{
+		STR_WidgetDialogBox *box = PasswordClass.dialog_box[row];
+		box->cursor.max_index = PASSWORD_DIGITS - 1;
+		box->font.string1 = input[row];
+	}
 }
 
 /*********************************************************************************************************
@@ -292,6 +138,7 @@ static void layout_password_enter(void)
 #endif
 	LOG_WHITE(">>> enter layout password \n\r");
 
+	displayed_seconds = -1;
 	KD_STAGE(KD_ICON, PasswordClass.widget_show.icon());
 	KD_STAGE(KD_FONT, PasswordClass.widget_show.font());
 	KD_STAGE(KD_WIDGET, PasswordClass.widget_show.dialog_box());
@@ -334,29 +181,25 @@ static void layout_password_quit(void)
 	standby_timer_open(60 * 1000, goto_layout_standby);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : display_delay_message
- * 功能说明 : 显示密码输入错误后的延迟提示信息（倒计时）
- * 形    参 : delay_seconds：需要延迟的秒数
- * 返 回 值 : 无
- * 备    注 : 先擦除原有区域再显示新的倒计时文字
- *********************************************************************************************************/
+static void password_begin_new(PASSWORD_TRIGGER_MODE mode)
+{
+	/* 旧密码只保留已绘制的星号，输入缓存立即清空。 */
+	password_dialog_number_init();
+	password_arrow(PasswordClass.cur_focus, false);
+	PasswordClass.trigger_mode = mode;
+	PasswordClass.cur_focus = ENUM_PASSWORD_DIALOG_BOX2;
+	password_font_display();
+	password_arrow(PasswordClass.cur_focus, true);
+}
+
 static void display_delay_message(int delay_seconds)
 {
-	position pos = {{111, 150}, {258, 40}};
-	text delay_msg;
-	char delay_str[64];
-	const char *delay_template = font_str(STR_PASSWORD_WAIT_SECONDS);
-
-	if (language_get() == language_persian)
-	{
-		pos = (position){{70, 150}, {340, 40}};
-	}
-
-	gui_erase(&pos, 0x00000000);
-	text_init(&delay_msg, &pos, 20);
-	snprintf(delay_str, sizeof(delay_str), delay_template, delay_seconds);
-	text_display(&delay_msg, delay_str);
+	if (displayed_seconds == delay_seconds)
+		return;
+	displayed_seconds = delay_seconds;
+	char delay_str[96];
+	snprintf(delay_str, sizeof(delay_str), font_str(STR_PASSWORD_WAIT_SECONDS), delay_seconds);
+	password_status_display(delay_str);
 }
 
 /*********************************************************************************************************
@@ -402,7 +245,8 @@ static void update_delay_countdown(void)
 	{
 		// 延迟结束
 		in_delay_mode = false;
-		clear_delay_message_font();
+		displayed_seconds = -1;
+		gui_erase(&password_status_pos, 0);
 		LOG_WHITE("Password delay period ended, can retry now\n");
 		return;
 	}
@@ -437,8 +281,9 @@ static void password_error_status_font_display(void)
 		{
 			if (PasswordClass.password_status == PASSWORD_ERROR || PasswordClass.password_status == PASSWORD_OLD_ERROR)
 			{
-				clear_old_password_font();
-				password_error_font_display();
+				password_empty_row(PasswordClass.cur_focus);
+				password_status_display(font_str(PasswordClass.password_status == PASSWORD_OLD_ERROR ?
+					STR_PASSWORD_OLD_PASSWORD_ERROR : STR_PASSWORD_ERROR));
 				int delay_seconds = password_record_error();
 				if (delay_seconds)
 					display_delay_message(delay_seconds);
@@ -452,7 +297,7 @@ static void password_error_status_font_display(void)
 			else if (PasswordClass.password_status == PASSWORD_WELLCOME)
 			{
 				swiping_card_sound_play(); // 开门铃声 同 刷卡
-				password_wellcome_font_display();
+				password_status_display(font_str(STR_PASSWORD_WELCOME));
 			}
 			password_dialog_number_init();
 		}
@@ -460,7 +305,7 @@ static void password_error_status_font_display(void)
 		show_password_status_count++;
 		if (show_password_status_count >= 30)
 		{
-			clear_password_error_font();
+			gui_erase(&password_status_pos, 0);
 			int mode = PasswordClass.trigger_mode;
 			switch (mode)
 			{
@@ -468,11 +313,7 @@ static void password_error_status_font_display(void)
 				os_layout_goto(&layout_dial);
 				break;
 			case INPUT_NEW_UNLOCK:
-				if (PasswordClass.password_status == PASSWORD_ERROR)
-				{
-					PasswordClass.widget_show.font();
-				}
-				else if (PasswordClass.password_status == PASSWORD_SUCCESS)
+				if (PasswordClass.password_status == PASSWORD_SUCCESS)
 				{
 					password_error_count = 0;
 					in_delay_mode = false;
@@ -481,11 +322,7 @@ static void password_error_status_font_display(void)
 				}
 				break;
 			case INPUT_NEW_SETTING:
-				if (PasswordClass.password_status == PASSWORD_ERROR)
-				{
-					PasswordClass.widget_show.font();
-				}
-				else if (PasswordClass.password_status == PASSWORD_SUCCESS)
+				if (PasswordClass.password_status == PASSWORD_SUCCESS)
 				{
 					password_error_count = 0;
 					in_delay_mode = false;
@@ -510,54 +347,6 @@ static void password_error_status_font_display(void)
 static void layout_password_timer(void)
 {
 	password_error_status_font_display();
-}
-
-/*********************************************************************************************************
- * 函 数 名 : password_star_display
- * 功能说明 : 显示密码输入的星号掩码（替代明文显示）
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 适配英语/波斯语字体大小，根据焦点位置调整显示区域
- *********************************************************************************************************/
-static void password_star_display(void)
-{
-	text text_date;
-	char string[20] = {0};
-	position pos;
-	unsigned char index = PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index;
-	// 根据语言设置字体大小：波斯语35，英语40
-	int font_size = (language_get() == language_persian) ? 34 : 40;
-
-	// 根据当前焦点设置位置
-	if (PasswordClass.cur_focus == ENUM_PASSWORD_DIALOG_BOX1)
-	{
-		pos.point.x = 33;
-		pos.point.y = 57;
-		pos.vector.width = 150;
-		pos.vector.height = 40;
-	}
-	else
-	{
-		pos.point.x = 33;
-		pos.point.y = 150;
-		pos.vector.width = 150;
-		pos.vector.height = 40;
-	}
-
-	// 生成星号字符串
-	for (char i = 0; i < index; i++)
-	{
-		if (i != 0)
-		{
-			strcat(string, " ");
-		}
-		strcat(string, "*");
-	}
-
-	gui_erase(&pos, 0xFF20428A);
-	text_init(&text_date, &pos, font_size); // 使用动态设置的字体大小
-	text_date.align = LEFT_TOP;
-	text_display(&text_date, string);
 }
 
 /*********************************************************************************************************
@@ -586,11 +375,7 @@ static bool check_password(void)
 		break;
 	case INPUT_NEW_UNLOCK:
 	case INPUT_NEW_SETTING:
-		if (PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index == 6)
-			return true;
-		else
-			return false;
-		break;
+		return PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index == PASSWORD_DIGITS;
 	case INPUT_NEW_UNLOCK_AGAIN:
 	case INPUT_NEW_SETTING_AGAIN:
 		if (strcmp(PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1, PasswordClass.new_password) == 0)
@@ -664,7 +449,7 @@ static void password_input_add_number(const char *string)
 			}
 		}
 	}
-	password_star_display();
+	password_cell(PasswordClass.cur_focus, index, true);
 }
 
 /*********************************************************************************************************
@@ -692,7 +477,7 @@ static void password_input_sub_number(void)
 				PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index * 2 - 1);
 	}
 
-	password_star_display();
+	password_cell(PasswordClass.cur_focus, index - 1, false);
 }
 
 /******************key start******************/
@@ -900,9 +685,7 @@ static void password_key_ring_up(void)
 			password_error_count = 0;
 			in_delay_mode = false;
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
-			password_dialog_number_init();
-			PasswordClass.trigger_mode = INPUT_NEW_UNLOCK;
-			PasswordClass.cur_focus = ENUM_PASSWORD_DIALOG_BOX2;
+			password_begin_new(INPUT_NEW_UNLOCK);
 		}
 		else
 		{
@@ -947,9 +730,7 @@ static void password_key_ring_up(void)
 			password_error_count = 0;
 			in_delay_mode = false;
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
-			password_dialog_number_init();
-			PasswordClass.trigger_mode = INPUT_NEW_SETTING;
-			PasswordClass.cur_focus = ENUM_PASSWORD_DIALOG_BOX2;
+			password_begin_new(INPUT_NEW_SETTING);
 		}
 		else
 		{

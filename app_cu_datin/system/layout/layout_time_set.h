@@ -17,12 +17,6 @@ typedef enum{
 	TIME_SET_ADJUST_LAYER,
 }TIME_SET_FOCUS_LAYER;
 
-typedef enum{
-	TIME_ADD,
-	TIME_SUB
-}TIME_SET;
-
-
 typedef struct{
 	TIME_SET_MAIN_FOUCUS main;			//主层的焦点
 	TIME_SET_FOCUS_LAYER layer;       	//当前焦点所在层

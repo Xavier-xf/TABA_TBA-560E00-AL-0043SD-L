@@ -1,6 +1,7 @@
 #include "ui_api.h"
 #include "rom.h"
 #include "layout_base.h"
+#include "key_diag.h"
 
 /*********************************************************************************************************
  * 函 数 名 : set_system_set_icon_display
@@ -305,11 +306,10 @@ static void display_current_settings_focus(void)
  * 功能说明 : 设置界面焦点显示的入口函数
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 先清除上一个焦点，再显示当前选中项的焦点图标
+ * 备    注 : 进页时 GUI 层已清空，直接显示当前焦点
  *********************************************************************************************************/
 static void settings_focus_display(void)
 {
-	clear_prev_settings_focus();
 	display_current_settings_focus();
 }
 
@@ -335,9 +335,9 @@ static void layout_settings_enter(void)
 {
 	LOG_WHITE(">>> enter layout settings \n\r");
 
-	SettingsClass.widget_show.icon();
-	SettingsClass.widget_show.font();
-	SettingsClass.widget_show.focus();
+	KD_STAGE(KD_ICON, SettingsClass.widget_show.icon());
+	KD_STAGE(KD_FONT, SettingsClass.widget_show.font());
+	KD_STAGE(KD_WIDGET, SettingsClass.widget_show.focus());
 	SettingsClass.key_register();
 }
 
