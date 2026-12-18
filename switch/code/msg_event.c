@@ -217,25 +217,24 @@ static void intercom_receive_set_home_id(uint8_t home_id, uint8_t data_high, uin
             UserData.home1_id[1] = home_number%1000/100;
             UserData.home1_id[2] = home_number%100/10;
             UserData.home1_id[3] = home_number%10;
-            save_user_data(HOME1_ID_ADDR, UserData.home1_id);
         } else if(home_id == HOME_ID2) {
             UserData.home2_id[0] = home_number/1000;
             UserData.home2_id[1] = home_number%1000/100;
             UserData.home2_id[2] = home_number%100/10;
             UserData.home2_id[3] = home_number%10;
-            save_user_data(HOME2_ID_ADDR, UserData.home2_id);
         } else if(home_id == HOME_ID3) {
             UserData.home3_id[0] = home_number/1000;
             UserData.home3_id[1] = home_number%1000/100;
             UserData.home3_id[2] = home_number%100/10;
             UserData.home3_id[3] = home_number%10;
-            save_user_data(HOME3_ID_ADDR, UserData.home3_id);
         } else if(home_id == HOME_ID4) {
             UserData.home4_id[0] = home_number/1000;
             UserData.home4_id[1] = home_number%1000/100;
             UserData.home4_id[2] = home_number%100/10;
             UserData.home4_id[3] = home_number%10;
-            save_user_data(HOME4_ID_ADDR, UserData.home4_id);
+        }
+        if(home_id >= HOME_ID1 && home_id <= HOME_ID4) {
+            save_user_data();
         }
         send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
     }
@@ -631,43 +630,6 @@ static void sys_get_hoom_id(void)
         Intercom.home4_id[i] = UserData.home4_id[i];
     }
 }
-/***********************************************************************
-@Function:    更新拨码目标值
-@Input:       (void)
-@Output:      (void)
-@Description:
-@Author:      xiang
-@Date:        2025-07-25
-***********************************************************************/
-static void update_branch_target(void)
-{
-    uint8_t new_base_addr = 0;
-    //  读取最新的拨码开关状态
-    read_dip_switch();
-    new_base_addr = dip_switch_value;
-
-    // 如果分支器地址 发生了改变
-    if(new_base_addr != prev_base_address)
-    {
-        // 恢复4个房间号为默认值 {0, 0xFF, 0, 0xFF}
-        UserData.home1_id[0] = 0;    UserData.home1_id[1] = 0xFF;    UserData.home1_id[2] = 0;    UserData.home1_id[3] = 0xFF;
-        UserData.home2_id[0] = 0;    UserData.home2_id[1] = 0xFF;    UserData.home2_id[2] = 0;    UserData.home2_id[3] = 0xFF;
-        UserData.home3_id[0] = 0;    UserData.home3_id[1] = 0xFF;    UserData.home3_id[2] = 0;    UserData.home3_id[3] = 0xFF;
-        UserData.home4_id[0] = 0;    UserData.home4_id[1] = 0xFF;    UserData.home4_id[2] = 0;    UserData.home4_id[3] = 0xFF;
-
-        // 将默认值持久化保存到闪存(IAP)，保证重启后依然生效
-        save_user_data(HOME1_ID_ADDR, UserData.home1_id);
-        save_user_data(HOME2_ID_ADDR, UserData.home2_id);
-        save_user_data(HOME3_ID_ADDR, UserData.home3_id);
-        save_user_data(HOME4_ID_ADDR, UserData.home4_id);
-
-        //  更新历史值，避免重复触发恢复逻辑
-        prev_base_address = new_base_addr;
-    }
-
-    //  更新当前分支器地址
-    base_address = new_base_addr;
-}
 
 /***********************************************************************
 @Function:    系统事件检测
@@ -679,13 +641,14 @@ static void update_branch_target(void)
 ***********************************************************************/
 static void sys_event_check(void)
 {
-    sys_intercome_check();
+    if(update_branch_target()) {
+        sys_get_hoom_id();
+        sys_intercome_check();
+    }
     sys_unlock_check();
     sys_monitor_check();
     sys_timer_check();
     brancher_link_status_check();
-    sys_get_hoom_id();
-    update_branch_target();   // xiang：更新拨码目标值
 }
 
 

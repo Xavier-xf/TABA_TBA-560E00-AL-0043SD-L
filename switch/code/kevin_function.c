@@ -8,7 +8,6 @@
 //xiang:
 uint8_t dip_switch_value = 0;
 uint8_t base_address = 0;
-uint8_t prev_base_address = 0;  //记录上一次的分支器地址，用于检测变化
 // xiang:读取拨码开关状态并反转位序
 void read_dip_switch(void) {
     uint8_t raw_value = 0;
@@ -186,114 +185,131 @@ void InitPort(void)
 
 
 
-static void get_user_data(USER_DATA_ADDR addr, uint8_t *home_id){
-	uint8_t i;
-	
-	for(i = 0 ; i < 5 ;i++){
-		home_id[i] = IAP_Read(((addr + i) >> 8) & 0xFF, (addr + i) & 0xFF);
-	}
-
+static void get_user_data(USER_DATA_ADDR addr, uint8_t *record)
+{
+    uint8_t i;
+    for(i = 0; i < sizeof(UserData.home1_id); i++) {
+        record[i] = IAP_Read((addr + i) >> 8, (addr + i) & 0xFF);
+    }
 }
 
-static void save_home_id(void){
-	uint8_t i;
-	
-	for(i = 0 ; i < 5 ;i++){
-		IAP_Program(((HOME1_ID_ADDR+i) >> 8) & 0xFF, (HOME1_ID_ADDR+i) & 0xFF, UserData.home1_id[i]);		  
-		IAP_Program(((HOME2_ID_ADDR+i) >> 8) & 0xFF, (HOME2_ID_ADDR+i) & 0xFF, UserData.home2_id[i]);		  
-		IAP_Program(((HOME3_ID_ADDR+i) >> 8) & 0xFF, (HOME3_ID_ADDR+i) & 0xFF, UserData.home3_id[i]);		  
-		IAP_Program(((HOME4_ID_ADDR+i) >> 8) & 0xFF, (HOME4_ID_ADDR+i) & 0xFF, UserData.home4_id[i]);	
-		IAP_Program(((HOME_ID_DEFAULT_ADDR+i) >> 8) & 0xFF, (HOME_ID_DEFAULT_ADDR+i) & 0xFF, UserData.home_id_default[i]);	  
-	}
+static void program_record(USER_DATA_ADDR addr, uint8_t *record)
+{
+    uint8_t i;
+    for(i = 0; i < sizeof(UserData.home1_id); i++) {
+        IAP_Program((addr + i) >> 8, (addr + i) & 0xFF, record[i]);
+    }
 }
 
+// 0x7220..0x7223: physical DIP address, complement, format version, tag.
+#define BRANCH_RECORD_VERSION  1
+#define BRANCH_RECORD_TAG      0x42
+#define BRANCH_UNSET           0xFF
+#define BRANCH_BOOT_STABLE_MS  40
+#define BRANCH_CHANGE_STABLE_MS 100
 
-/***********************************************************************
-@Function:    保存用户数据
-@Input:       (USER_DATA_ADDR)  addr：将要保存的id地址    
-			  (uint8_t) *home_id：要保存的数据指针
-@Output:      (void)
-@Description: 将要保寸的数据保存到IAP区,因为flash数据任何一位只能写0，
-              如果需要写1，falsh需要擦除，但是ISP/IAP擦除只支持页擦除，
-              一页有512个字节，所以擦除后要将其他数据重新写入IAP。
-@Author:      kevin
-@Date:        2021-09-06
-***********************************************************************/
-void save_user_data(USER_DATA_ADDR addr, uint8_t *home_id){
-	uint8_t tmp;
+static uint32_t dip_since;
 
-	tmp = PageP_Read(IAPLB_P);
-	//*1. 	Set IAP Low Boundary Address
-	PageP_Write(IAPLB_P, (addr >> 8));				//set IAPLB address at 0x7200
-	//*2. 	Set IAP Control Process
-	IAP_Erase((addr >> 8), (addr & 0xFF));
-
-	switch(addr){
-		case HOME1_ID_ADDR:
-			UserData.home1_id[0] = home_id[0];
-			UserData.home1_id[1] = home_id[1];
-			UserData.home1_id[2] = home_id[2];
-			UserData.home1_id[3] = home_id[3];
-			break;
-		case HOME2_ID_ADDR:
-			UserData.home2_id[0] = home_id[0];
-			UserData.home2_id[1] = home_id[1];
-			UserData.home2_id[2] = home_id[2];
-			UserData.home2_id[3] = home_id[3];
-			break;
-		case HOME3_ID_ADDR:			
-			UserData.home3_id[0] = home_id[0];
-			UserData.home3_id[1] = home_id[1];
-			UserData.home3_id[2] = home_id[2];
-			UserData.home3_id[3] = home_id[3];
-			break;
-		case HOME4_ID_ADDR:
-			UserData.home4_id[0] = home_id[0];
-			UserData.home4_id[1] = home_id[1];
-			UserData.home4_id[2] = home_id[2];
-			UserData.home4_id[3] = home_id[3];
-			break;
-		case HOME_ID_DEFAULT_ADDR:
-			UserData.home_id_default[0] = home_id[0];
-			UserData.home_id_default[1] = home_id[1];
-			UserData.home_id_default[2] = home_id[2];
-			UserData.home_id_default[3] = home_id[3];
-			break;
-	}
-
-	save_home_id();
-		
-	PageP_Write(IAPLB_P, tmp);
+static void program_branch_address(void)
+{
+    uint8_t record[4];
+    record[0] = base_address;
+    record[1] = (uint8_t)~base_address;
+    record[2] = BRANCH_RECORD_VERSION;
+    record[3] = BRANCH_RECORD_TAG;
+    program_record(BRANCH_ADDRESS_ADDR, record);
 }
 
-
-void user_data_init(void){
-	
-	get_user_data(HOME_ID_DEFAULT_ADDR, UserData.home_id_default);
-	if(UserData.home_id_default[0] != 0 || UserData.home_id_default[1] != 0xFF ||
-		UserData.home_id_default[2] != 0 || UserData.home_id_default[3] != 0xFF)
-	{
-    	UserData.home1_id[0] = 0;
-    	UserData.home1_id[1] = 0xFF;
-		UserData.home1_id[2] = 0;
-		UserData.home1_id[3] = 0xFF;
-
-		save_user_data(HOME1_ID_ADDR, UserData.home1_id);
-		save_user_data(HOME2_ID_ADDR, UserData.home1_id);
-		save_user_data(HOME3_ID_ADDR, UserData.home1_id);
-		save_user_data(HOME4_ID_ADDR, UserData.home1_id);
-
-		save_user_data(HOME_ID_DEFAULT_ADDR, UserData.home1_id);
-	}
-
-	get_user_data(HOME1_ID_ADDR, UserData.home1_id);
-	get_user_data(HOME2_ID_ADDR, UserData.home2_id);
-	get_user_data(HOME3_ID_ADDR, UserData.home3_id);
-	get_user_data(HOME4_ID_ADDR, UserData.home4_id);
-
+// The four rooms, DIP record and legacy initialization marker share one IAP page.
+void save_user_data(void)
+{
+    uint8_t tmp = PageP_Read(IAPLB_P);
+    PageP_Write(IAPLB_P, HOME1_ID_ADDR >> 8);
+    IAP_Erase(HOME1_ID_ADDR >> 8, HOME1_ID_ADDR & 0xFF);
+    program_record(HOME1_ID_ADDR, UserData.home1_id);
+    program_record(HOME2_ID_ADDR, UserData.home2_id);
+    program_record(HOME3_ID_ADDR, UserData.home3_id);
+    program_record(HOME4_ID_ADDR, UserData.home4_id);
+    program_branch_address();
+    program_record(HOME_ID_DEFAULT_ADDR, UserData.home_id_default);
+    PageP_Write(IAPLB_P, tmp);
 }
 
+static void reset_branch_rooms(void)
+{
+    UserData.home_id_default[0] = 0;
+    UserData.home_id_default[1] = 0xFF;
+    UserData.home_id_default[2] = 0;
+    UserData.home_id_default[3] = 0xFF;
+    memcpy(UserData.home1_id, UserData.home_id_default, sizeof(UserData.home1_id));
+    memcpy(UserData.home2_id, UserData.home_id_default, sizeof(UserData.home2_id));
+    memcpy(UserData.home3_id, UserData.home_id_default, sizeof(UserData.home3_id));
+    memcpy(UserData.home4_id, UserData.home_id_default, sizeof(UserData.home4_id));
+    save_user_data();
+}
 
+static void load_branch_rooms(void)
+{
+    uint8_t record[4];
+    uint8_t tmp;
+    get_user_data(HOME_ID_DEFAULT_ADDR, UserData.home_id_default);
+    if(UserData.home_id_default[0] != 0 || UserData.home_id_default[1] != 0xFF ||
+       UserData.home_id_default[2] != 0 || UserData.home_id_default[3] != 0xFF) {
+        reset_branch_rooms();
+        return;
+    }
+
+    get_user_data(HOME1_ID_ADDR, UserData.home1_id);
+    get_user_data(HOME2_ID_ADDR, UserData.home2_id);
+    get_user_data(HOME3_ID_ADDR, UserData.home3_id);
+    get_user_data(HOME4_ID_ADDR, UserData.home4_id);
+    get_user_data(BRANCH_ADDRESS_ADDR, record);
+    if(record[3] == BRANCH_RECORD_TAG && record[2] == BRANCH_RECORD_VERSION &&
+       record[0] <= 127 && (record[0] ^ record[1]) == 0xFF) {
+        if(record[0] != base_address) {
+            reset_branch_rooms();
+        }
+    } else if(record[0] == 0xFF && record[1] == 0xFF &&
+              record[2] == 0xFF && record[3] == 0xFF) {
+        // Legacy firmware: bind existing rooms without erasing the page.
+        tmp = PageP_Read(IAPLB_P);
+        PageP_Write(IAPLB_P, BRANCH_ADDRESS_ADDR >> 8);
+        program_branch_address();
+        PageP_Write(IAPLB_P, tmp);
+    } else {
+        // A damaged address record is not evidence of a DIP change.
+        save_user_data();
+    }
+}
+
+void user_data_init(void)
+{
+    base_address = BRANCH_UNSET;
+    read_dip_switch();
+    dip_since = cpu_count;
+}
+
+// Poll in the main loop so bouncing switches cannot stall timers or erase rooms.
+BOOL update_branch_target(void)
+{
+    uint8_t previous = dip_switch_value;
+    read_dip_switch();
+    if(previous != dip_switch_value) {
+        dip_since = cpu_count;
+    }
+    if(base_address == BRANCH_UNSET) {
+        if(cpu_count - dip_since < BRANCH_BOOT_STABLE_MS) {
+            return false;
+        }
+        base_address = dip_switch_value;
+        load_branch_rooms();
+    } else if(base_address != dip_switch_value &&
+              cpu_count - dip_since >= BRANCH_CHANGE_STABLE_MS) {
+        base_address = dip_switch_value;
+        reset_branch_rooms();
+    }
+    return true;
+}
 
 
 #define UART1_RX_BUFF_SIZE   64   		 //字节

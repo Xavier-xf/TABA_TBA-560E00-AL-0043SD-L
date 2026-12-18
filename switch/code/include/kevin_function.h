@@ -78,7 +78,8 @@ typedef enum{
  	HOME3_ID_ADDR = 0x7208,
 	HOME4_ID_ADDR = 0x7212,
 
-	HOME_ID_DEFAULT_ADDR = 0x7216
+	HOME_ID_DEFAULT_ADDR = 0x7216,
+	BRANCH_ADDRESS_ADDR = 0x7220
 }USER_DATA_ADDR;
 /************************************************************/
 
@@ -171,7 +172,8 @@ extern void user_data_init(void);
 extern void send_can_cmd_encode(uint8_t cmd, uint8_t data1, uint8_t data2, uint8_t data3, uint8_t data4);
 extern char receive_can_cmd_decode(uint8_t *cmd, uint8_t *data1, uint8_t *data2, uint8_t *data3, uint8_t *data4);
 extern void uart_send_byte(uint8_t data1);
-extern void save_user_data(USER_DATA_ADDR addr, uint8_t *home_id);
+extern void save_user_data(void);
+extern BOOL update_branch_target(void);
 extern void InitPort(void);
 
 
@@ -180,7 +182,6 @@ extern void DelayXms(u16 xMs);
 // xiang声明全局变量
 extern uint8_t base_address;
 extern uint8_t dip_switch_value;
-extern uint8_t prev_base_address; 
 // xiang函数声明
 void read_dip_switch(void);
 u8 reverse_bits(u8 value);
