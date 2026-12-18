@@ -3,9 +3,10 @@
 #include <ft2build.h>
 #include "math.h"
 #include "ak_mem.h"
-#include "ui_api.h"
+#include "rom.h"
 #include "ui.h"
 #include "string.h"
+#include <wchar.h>
 #include FT_FREETYPE_H
 
 
@@ -66,86 +67,42 @@ static wchar_t persian_number_index(unsigned char c){
 }
 #endif
 
-void Reverse22(char str[]){
-    int n=strlen(str);
-    int i;
-	char ptr[100];
-    for(i=0;i<=n;i++){
-        ptr[i]=str[n-i-1];
-    }
-    ptr[i-1]='\0';
-	strcpy(str,ptr);
-}
-
-static int utf2_unicode(wchar_t* wstr,int size,const char* utf8){
-
-	int size_s = strlen(utf8);
-    int size_d = size;
-
-    wchar_t *des =wstr;
-    const char *src = utf8;
-    memset(des, 0, size * sizeof(wchar_t));
-
-	char str_temp[256];
-	strcpy(str_temp,src);
+static int utf2_unicode(wchar_t* des, int size, const char* str_temp, bool persian)
+{
     int s = 0, d = 0;
-	
-	if(language_get() == language_persian)
-	{
-	   if(str_temp[0] >= 0x30 && str_temp[0] <= 0x39 )
-	   {
-			Reverse22(&str_temp);
-	   } 
-	}
-	
-	
-
-	
-    while (s < size_s && d < size_d){
-		
-		unsigned char c = str_temp[s];
-        if ((c & 0x80) == 0){
-			if(language_get() == language_persian)
-				{
-			if(c >= 0x30 && c <= 0x39){
-				wchar_t *wideChar = &des[d++];
-				*wideChar = persian_number_index(c);
-			  
-				s ++;
-			}else{
-				des[d++] += str_temp[s++];
-				 }
-			
-			    }
-			else{
-				 des[d++] += str_temp[s++];
-			}
-        }else if((c & 0xE0) == 0xC0){  ///< 110x-xxxx 10xx-xxxx
+    while (s < size) {
+        unsigned char c = str_temp[s];
+        if ((c & 0x80) == 0) {
+            des[d++] = persian && c >= '0' && c <= '9' ? persian_number_index(c) : c;
+            s++;
+        }else if((c & 0xE0) == 0xC0 && s + 1 < size){  ///< 110x-xxxx 10xx-xxxx
             wchar_t *wideChar = &des[d++];
             *wideChar  = (str_temp[s + 0] & 0x3F) << 6;
             *wideChar |= (str_temp[s + 1] & 0x3F);
             s += 2;
-        }else if((c & 0xF0) == 0xE0){  ///< 1110-xxxx 10xx-xxxx 10xx-xxxx
+        }else if((c & 0xF0) == 0xE0 && s + 2 < size){  ///< 1110-xxxx 10xx-xxxx 10xx-xxxx
             wchar_t *wideChar = &des[d++];
             *wideChar  = (str_temp[s + 0] & 0x1F) << 12;
             *wideChar |= (str_temp[s + 1] & 0x3F) << 6;
             *wideChar |= (str_temp[s + 2] & 0x3F);
             s += 3;
-        } else if((c & 0xF8) == 0xF0){  ///< 1111-0xxx 10xx-xxxx 10xx-xxxx 10xx-xxxx 
+        } else if((c & 0xF8) == 0xF0 && s + 3 < size){
             wchar_t *wideChar =  &des[d++];
             *wideChar  = (str_temp[s + 0] & 0x0F) << 18;
-            *wideChar  = (str_temp[s + 1] & 0x3F) << 12;
+            *wideChar |= (str_temp[s + 1] & 0x3F) << 12;
             *wideChar |= (str_temp[s + 2] & 0x3F) << 6;
             *wideChar |= (str_temp[s + 3] & 0x3F);
             s += 4;
         } else {
-            wchar_t *wideChar =  &des[d++]; ///< 1111-10xx 10xx-xxxx 10xx-xxxx 10xx-xxxx 10xx-xxxx 
-            *wideChar  = (str_temp[s + 0] & 0x07) << 24;
-            *wideChar  = (str_temp[s + 1] & 0x3F) << 18;
-            *wideChar  = (str_temp[s + 2] & 0x3F) << 12;
-            *wideChar |= (str_temp[s + 3] & 0x3F) << 6;
-            *wideChar |= (str_temp[s + 4] & 0x3F);
-            s += 5;
+            break;
+        }
+    }
+    // Numeric fields pass through the right-to-left converter too. Reverse code points, not UTF-8 bytes.
+    if (persian && str_temp[0] >= '0' && str_temp[0] <= '9') {
+        for (int i = 0; i < d / 2; i++) {
+            wchar_t tmp = des[i];
+            des[i] = des[d - i - 1];
+            des[d - i - 1] = tmp;
         }
     }
     return d;
@@ -158,8 +115,13 @@ bool font_decodec(font_decodec_info* info)
 	//(const char* string, unsigned int font_color , const position* res_pos, const point* offset, align align,int font_size)
 {
 	//unsigned long long start = os_get_ms();
-    FT_Library library;
-	FT_Face face;
+    FT_Library library = NULL;
+    FT_Face face = NULL, fallback = NULL;
+    bool persian = language_get() == language_persian;
+    size_t len = strlen(info->string);
+    wchar_t unicode_str[256] = {0};
+    if (len >= sizeof(unicode_str) / sizeof(unicode_str[0]))
+        return false;
     unsigned char* buffer = NULL;
     bool reslut = true;
 
@@ -186,7 +148,6 @@ bool font_decodec(font_decodec_info* info)
         goto FONT_DECODEC_FINISH;
 	}
 
-    FT_GlyphSlot slot = face->glyph;
 	FT_Matrix matrix;
 
 	double angle = ( 0.0 / 360 ) * 3.14159 * 2; 
@@ -195,25 +156,30 @@ bool font_decodec(font_decodec_info* info)
     matrix.yx = (FT_Fixed)( sin( angle ) * 0x10000L );
     matrix.yy = (FT_Fixed)( cos( angle ) * 0x10000L );
 
-	wchar_t unicode_str[256] = {0};
-	int unicode_num = 0;
-	if(language_get() == language_persian)
-	{
-		wchar_t unicode_str_normal[256] = {0};
- 		unicode_num = utf2_unicode(unicode_str_normal, strlen(info->string), info->string);
-		convertArabic(unicode_str_normal, unicode_str);
-	}
-	else
-	{
-		unicode_num = utf2_unicode(unicode_str, strlen(info->string), info->string);
-	}
-  
-	
-	
-	
-	int ascender = face->size->metrics.ascender>>6;
-	int image_width = info->pos->vector.width;
-	int image_height = ascender*3/2;
+    int unicode_num;
+    if (persian) {
+        wchar_t normal[256] = {0};
+        utf2_unicode(normal, len, info->string, true);
+        convertArabic(normal, unicode_str);
+        // Lam-alef ligatures consume two input letters but only produce one glyph.
+        unicode_num = wcslen(unicode_str);
+    } else {
+        unicode_num = utf2_unicode(unicode_str, len, info->string, false);
+    }
+
+    int ascender = face->size->metrics.ascender >> 6;
+    int image_width = info->pos->vector.width;
+    int image_height = ascender * 3 / 2;
+    // Leave space for Persian accents and BYEKAN capitals above the common baseline.
+    if (persian && image_height < info->pos->vector.height) {
+        int pad = info->font_size / 8;
+        if (pad * 2 > info->pos->vector.height - image_height)
+            pad = (info->pos->vector.height - image_height) / 2;
+        ascender += pad;
+        image_height += pad * 2;
+    }
+    if (image_height > info->pos->vector.height)
+        image_height = info->pos->vector.height;
 	buffer = (unsigned char*)ak_mem_alloc(MODULE_ID_APP,image_width*image_height);
 	if(buffer == NULL)
 	{
@@ -225,28 +191,44 @@ bool font_decodec(font_decodec_info* info)
     FT_Int  n,i, j, p, q,x_max,y_max,x_base,y_base;
 	FT_Vector pen = {0,0};
 
+    int width = 0;
     for( n = 0 ; n < unicode_num;n++){
-
-        FT_Set_Transform( face, &matrix, &pen );
-        if(FT_Load_Char( face, unicode_str[n], FT_LOAD_RENDER ))
+        FT_Face glyph_face = face;
+        if (persian && !FT_Get_Char_Index(face, unicode_str[n])) {
+            // Load the other ROM font once, only for missing glyphs such as the OK key.
+            if (!fallback &&
+                (FT_New_Memory_Face(library, rom_base_addres + ROM_R_FONT_BYEKAN_TTF,
+                                    ROM_R_FONT_BYEKAN_TTF_SIZE, 0, &fallback) ||
+                 FT_Set_Char_Size(fallback, info->font_size * 64, 0, 0, 0))) {
+                reslut = false;
+                goto FONT_DECODEC_FINISH;
+            }
+            if (FT_Get_Char_Index(fallback, unicode_str[n]))
+                glyph_face = fallback;
+        }
+        FT_Set_Transform(glyph_face, &matrix, &pen);
+        if (FT_Load_Char(glyph_face, unicode_str[n], FT_LOAD_RENDER))
         {
             printf("load %c fail \n\r",unicode_str[n]);
             continue;
         }
 
+        FT_GlyphSlot slot = glyph_face->glyph;
         x_base = slot->bitmap_left;
         y_base = ascender - slot->bitmap_top;
         x_max = x_base + slot->bitmap.width;
         y_max = y_base + slot->bitmap.rows;
+        if (x_max > width)
+            width = x_max < image_width ? x_max : image_width;
         for ( i = x_base, p = 0; i < x_max; i++, p++ )
         {
             for ( j = y_base, q = 0; j < y_max; j++, q++ )
             {
-                if ( i < 0  || j < 0 || i >= info->pos->vector.width || j >= info->pos->vector.height )
+                if (i < 0 || j < 0 || i >= image_width || j >= image_height)
                 {
                     continue;
                 }
-                buffer[j*image_width + i] = slot->bitmap.buffer[q*slot->bitmap.width+p];
+                buffer[j*image_width + i] = slot->bitmap.buffer[q*slot->bitmap.pitch+p];
             }
             
         }
@@ -255,7 +237,6 @@ bool font_decodec(font_decodec_info* info)
     }	
 
     position display_pos;
-	int width = slot->bitmap_left + slot->bitmap.width;
 	int height = image_height;
 	if(position_adj(info->pos, width,height, info->align,&display_pos) == false){
 
@@ -285,7 +266,7 @@ bool font_decodec(font_decodec_info* info)
 		for(j = 0 ; j < display_pos.vector.width ; j++)
 		{
 			unsigned char alpha = *str_temp_addr;
-			unsigned int s_argb = (alpha<<24)|(info->font_color&0xFFFFFF);
+			unsigned int s_argb = ((unsigned int)alpha<<24)|(info->font_color&0xFFFFFF);
 			unsigned int d_argb = *(unsigned int *)dst_addr;
 			
 			if(alpha == 0){   
@@ -321,8 +302,9 @@ FONT_DECODEC_FINISH:
     {
         ak_mem_free(buffer);
     }
-    FT_Done_Face(face);
-    FT_Done_FreeType( library);
+    if (fallback) FT_Done_Face(fallback);
+    if (face) FT_Done_Face(face);
+    if (library) FT_Done_FreeType(library);
 	//printf("indoor=================>>font decodec :%llu ms \n\r",os_get_ms() - start);
 	return reslut;
 }

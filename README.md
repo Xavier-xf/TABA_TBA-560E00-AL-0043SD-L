@@ -27,14 +27,14 @@ cc_arm=/opt/arm-anykav500-linux-uclibcgnueabi/bin/arm-anykav500-linux-uclibcgnue
 "$cc_arm" -print-sysroot
 ```
 
-建议用 x86-64 Linux 本地文件系统构建（保留可执行位和符号链接）。需要 Bash、make、本机 C 编译器、tar/bzip2、GNU 基础工具；回归脚本还用到 `rg`（ripgrep）。SDK 调用随附的 `upgrade/mkfs.jffs2`（32 位 x86）和 `upgrade/mksquashfs`（64 位 x86）。如果文件明明存在却报 `No such file or directory`，检查执行权限、ELF 加载器及 32 位运行库。内核等完整 SDK 的额外依赖见[厂商入门说明](AK37E_SDK_V1.03/QuickStartGuide.md)。
+建议用 x86-64 Linux 本地文件系统构建（保留可执行位和符号链接）。需要 Bash、make、本机 C 编译器、tar/bzip2、GNU 基础工具；回归脚本还用到 `rg`（ripgrep）、`pkg-config` 和 FreeType 开发包（Ubuntu 可用 `libfreetype6-dev`）。SDK 调用随附的 `upgrade/mkfs.jffs2`（32 位 x86）和 `upgrade/mksquashfs`（64 位 x86）。如果文件明明存在却报 `No such file or directory`，检查执行权限、ELF 加载器及 32 位运行库。内核等完整 SDK 的额外依赖见[厂商入门说明](AK37E_SDK_V1.03/QuickStartGuide.md)。
 
 ## 3. 编译：按需要选入口
 
 | 目的 | 从工程根目录运行 | 结果 / 注意 |
 |---|---|---|
 | 只编大厅机应用 | `(cd app_cu_datin && make)` | 生成 `ANYKA37E.BIN` 与 `ANYKA37EOS`，不生成 SD 升级包。使用应用随附的头文件和库，仍需要交叉工具链。 |
-| 改了 `*_lib/` 公共库 | `(cd app_cu_datin && make lib && ./autobuild.sh -all-sdk)` | 先重建 `lib/leo/libleo_37e.a`，再链接应用、送 SDK 打包；只跑 `-all-sdk` 不会替你重建该库。 |
+| 改了 `*_lib/` 公共库 | `(cd app_cu_datin && ./autobuild.sh -all-sdk)` | 应用链接前自动按依赖重建 `lib/leo/libleo_37e.a`。如只需重建公共库，在 `app_cu_datin/` 执行 `make lib`。 |
 | **日常：改应用，出 SD 升级包** | **`(cd app_cu_datin && ./autobuild.sh -all-sdk)`** | 编译 → 复制 `ANYKA37E.BIN` 和 `system/ui/rom.bin` 到 SDK 的 `rootfs/resource/app/app/` → 在 SDK 内执行 `./build.sh -r`。可用 `BUILD_JOBS=8` 限制应用编译并行数。 |
 | 已有最新应用，只重新打包 | `(cd app_cu_datin && ./autobuild.sh -sdk)` | 跳过编译，使用现有 BIN/ROM；不能用来验证刚改的源码。 |
 | 改了 SDK | `(cd AK37E_SDK_V1.03 && ./build.sh -r)` | `-r` 重建文件系统并组包，不重编应用。其他目标：`-u` U-Boot、`-k` 内核、`-e` env、`-a` 全套 SDK、`-cp` 用 `upgrade/platform/` 替换 `tools/burntool/platform/`。 |
@@ -43,7 +43,7 @@ cc_arm=/opt/arm-anykav500-linux-uclibcgnueabi/bin/arm-anykav500-linux-uclibcgnue
 
 ## 4. 交付包、回归和上机
 
-**本次参考包为 `v2.1.8_dev`**，文件为 `AK37E_SDK_V1.03/upgrade/HALL_MACHINEOS`（无扩展名），包头版本 `20261218134856`，仅含 `app.sqsh4`。原包 SHA-256 为 `9251e99700f3e23443e30cd7c6b2d77d0da61da4ab8095864f89ec25d0f4e86c`。
+**本次参考包为 `v2.1.8_dev`**，文件为 `AK37E_SDK_V1.03/upgrade/HALL_MACHINEOS`（无扩展名），包头版本 `20261218141404`，仅含 `app.sqsh4`。SHA-256 为 `a3cb63cd5567b3b1f1ce08c09ab6cd0a70ac56dc96552122021e46cfcfbb3083`。
 
 同一版本在交付前可以重新打包，按包头和哈希区分。当前交付文件保留在 `upgrade/` 根目录，历史对照包统一放在本地 `upgrade/archive/` 下，目录名注明版本及用途。归档包和内部测试记录不随工程交付。
 
@@ -56,7 +56,7 @@ LC_ALL=C strings -n 4 "$pkg" | grep -E '^#(<upgrade_bin_version=| File Parttion:
 sha256sum "$pkg"
 ```
 
-已重编公共库和应用，通过 10 项主机回归，并解包核对应用、版本和界面资源。Output 页底部 TABA 标志仍需实机复测。请在英文和波斯语下分别检查读取、离线、按 OK 重试、恢复在线时的显示。
+已重编公共库和应用，通过 11 项主机回归，并解包核对应用、版本和界面资源。2026-12-18 已在大厅机实机确认波斯语多余方框消失。英文和波斯语 Output 页的在线、离线、按 OK 重试、恢复在线以及底部 TABA 标志仍按场景分别验收。
 
 在匹配的大厅机测试板上，将 `HALL_MACHINEOS` 放 SD 卡根目录，按设备原有流程进入 U-Boot 执行 `sd_upgrade`；等待进度完成并重启，全程保持供电。分支器不使用此文件。
 
@@ -67,7 +67,7 @@ sha256sum "$pkg"
 | **待上机：正式面板键位** | 11 月 28 日的临时面板映射已撤回。以实际丝印验收：菜单 ↑/↓ 各移动一项，管理员键呼叫管理员，输入测试房号后铃键呼叫对应住户。四个逻辑键的扫描码依次为 `07 06 00 01`；`00` 是有效键码。记录面板批次，不能用临时面板的验证结果代替。 |
 | **待台架：门锁实际脉宽** | 密码和刷卡复位已与页面、读卡轮询解耦，主机模拟已过。用隔离台架和模拟负载测锁控输出：正确密码约 0.9 秒，欢迎页立即退出仍准时释放，再进页面不重触发；已登记卡约 1.0 秒，无效凭据不动作。对讲开锁按原开始/结束指令，重叠时不被另一来源提前关闭。未测得实机波形前不要标记已验收。 |
 | **观察项：首页连续短按 X** | 四位边界修复保留；`12345` 显示 `1234`，短按 X 松手后为 `123`，再按 `5` 为 `1235`。连续退格性能实验因手感无明显改善已撤回，不是交付功能。若仍明显迟滞，记录面板、包版本、按键次数及屏幕录像，再决定是否优化。顺便复查按键音一次、长按 X 仍进密码页。 |
-| **待接收方：新机复建与联调** | 在另一目录解压后完成路径检查、10 项主机回归和一次 `-all-sdk`；核对新包只含预期分区。随后与匹配的室内机、分支器验证呼叫、对讲、读写测试房号及刷卡。记录板卡/分支器版本、包头版本、哈希和测试结果。另见 `switch/大楼机系统 压力测试表26.01.05.xlsx`。 |
+| **待接收方：新机复建与联调** | 在另一目录解压后完成路径检查、11 项主机回归和一次 `-all-sdk`；核对新包只含预期分区。随后与匹配的室内机、分支器验证呼叫、对讲、读写测试房号及刷卡。记录板卡/分支器版本、包头版本、哈希和测试结果。另见 `switch/大楼机系统 压力测试表26.01.05.xlsx`。 |
 
 ## 6. 手动打包整套工程
 

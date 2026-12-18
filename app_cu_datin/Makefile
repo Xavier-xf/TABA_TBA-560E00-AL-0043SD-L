@@ -173,7 +173,7 @@ $(CPPOBJS) : %.o : %.cpp
 
 # $@--目标文件，$^--所有的依赖文件，$<--第一个依赖文件。每次$< $@ 代表的值就是列表中的  
 #
-$(BIN) : $(COBJS) $(CPPOBJS)
+$(BIN) : $(COBJS) $(CPPOBJS) $(LIB_LEO)
 	$(CC) -o $(BIN) $(COBJS) $(CPPOBJS) $(LDFLAGS) $(LIBS)
 	rm -rf $(COBJS)
 	rm -rf $(CPPOBJS)
@@ -182,6 +182,8 @@ $(BIN) : $(COBJS) $(CPPOBJS)
 # 链接为最终目标
 
 lib:$(LIB_LEO)
+
+ui_lib/font_decodec.o: system/ui/rom.h
 
 $(COBJS_LIB) : %.o: %.c
 	$(CC)   $(CFLAGS_LIB)   -c $<   -o  $@
