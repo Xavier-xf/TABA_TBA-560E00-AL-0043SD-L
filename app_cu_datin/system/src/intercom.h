@@ -52,7 +52,13 @@ typedef enum
 typedef void (*SendCanCmdCallback)(unsigned char cmd, unsigned char data1, unsigned char data2, unsigned char data3, unsigned char data4);
 typedef char (*ReceiveCanCmdCallback)(unsigned char *cmd, unsigned char *data1, unsigned char *data2, unsigned char *data3, unsigned char *data4);
 typedef void (*CallHomeCallback)(void);
-typedef bool (*SetHomeIdCallback)(unsigned char channel, unsigned int room);
+typedef enum
+{
+	HOME_WRITE_REJECTED,
+	HOME_WRITE_STARTED,
+	HOME_WRITE_BUSY
+} HOME_WRITE_RESULT;
+typedef HOME_WRITE_RESULT (*SetHomeIdCallback)(unsigned char channel, unsigned int room);
 typedef void (*ReadHomeIdCallback)(void);
 
 typedef struct

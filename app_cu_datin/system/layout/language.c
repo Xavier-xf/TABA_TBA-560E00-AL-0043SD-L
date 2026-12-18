@@ -95,6 +95,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Offline", "آفلاین"},
 		{"Read Error", "خطای خواندن"},
 		{"OK: Retry", "تلاش مجدد با OK"},
+		{"Busy", "مشغول"},
 };
 
 void *font_str(STRING_ID str_id)

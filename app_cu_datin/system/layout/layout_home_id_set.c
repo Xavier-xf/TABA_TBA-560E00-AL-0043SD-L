@@ -123,8 +123,14 @@ static void home_id_set_prompt(SET_HOME_ID_STATUS result)
 	text_init(&label, &prompt_area, 20);
 	if (result != HOME_ID_SET_STATUS_SUCCESS)
 		label.font_color = 0xFFFED606;
-	text_display(&label, font_str(result == HOME_ID_SET_STATUS_SUCCESS ? STR_HOME_ID_SET_SUCCESS :
-								 result == HOME_ID_SET_STATUS_EXISTED ? STR_HOME_ID_SET_EXISTED : STR_HOME_ID_SET_FAIL));
+	STRING_ID message = STR_HOME_ID_SET_FAIL;
+	if (result == HOME_ID_SET_STATUS_SUCCESS)
+		message = STR_HOME_ID_SET_SUCCESS;
+	else if (result == HOME_ID_SET_STATUS_EXISTED)
+		message = STR_HOME_ID_SET_EXISTED;
+	else if (result == HOME_ID_SET_STATUS_BUSY)
+		message = STR_HOME_ID_SET_BUSY;
+	text_display(&label, font_str(message));
 }
 
 /*********************************************************************************************************
@@ -579,9 +585,10 @@ static void home_id_reject_edit(SET_HOME_ID_STATUS reason)
 
 static void home_id_write_start(void)
 {
-	if (!Intercom.set_id(pending_save.slot + HOME_ID1, pending_save.target))
+	HOME_WRITE_RESULT result = Intercom.set_id(pending_save.slot + HOME_ID1, pending_save.target);
+	if (result != HOME_WRITE_STARTED)
 	{
-		home_id_reject_edit(HOME_ID_SET_STATUS_FAIL);
+		home_id_reject_edit(result == HOME_WRITE_BUSY ? HOME_ID_SET_STATUS_BUSY : HOME_ID_SET_STATUS_FAIL);
 		return;
 	}
 	pending_save.active = true;

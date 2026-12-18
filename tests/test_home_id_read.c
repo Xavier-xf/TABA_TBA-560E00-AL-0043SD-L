@@ -18,7 +18,9 @@ static int written_channel, written_room, logo_visible;
 static int count, saves, exits, reads, writes, beats;
 static unsigned char rx[16], channel, address;
 static int remaining, expected_address, guard_number;
-static char status[64], retry[64], title[64];
+static char status[64], retry[64], title[64], prompt[64];
+static bool testing_monitor, camera, led, amp, mic;
+static int monitor_queries;
 static position status_area, retry_area;
 static enum language lang = language_english;
 
@@ -28,6 +30,11 @@ int uart_put(char *bytes, int len)
     assert(b[0] == CMD_START && len == b[1] + 2 && b[len - 1] == CMD_END);
     if (b[2] == CMD_HEARTBEAT) {
         beats++;
+    } else if (b[2] == CMD_ACK) {
+        assert(testing_monitor && len == 6 && b[3] == 1);
+    } else if (b[2] == CMD_READ_MONITOR_STATUS) {
+        assert(testing_monitor && len == 5);
+        monitor_queries++;
     } else if (b[2] == CMD_READ_HOME_ID) {
         assert(len == 7 && b[4] == expected_address);
         reads++;
@@ -148,7 +155,69 @@ static void read_four(int m1, int m2, int m3, int m4)
     }
     tick(31);
     for (int i = 0; i < 4; ++i) check_slot(i, rooms[i]);
-    assert(!strcmp(status, "Online") && !*retry);
+    assert(!strcmp(status, font_str(STR_BRANCH_ONLINE)) && !*retry);
+}
+
+static void monitor_event(unsigned char cmd)
+{
+    receive((unsigned char[]){CMD_START, 3, cmd, 3 + cmd, CMD_END}, 5);
+}
+
+static void expect_busy(KEY_INDEX key)
+{
+    INTERCOM_STATUS previous = Intercom.status;
+    type_digits("94");
+    assert(!*prompt);
+    keys[key]();
+    assert(Intercom.status == previous && camera && led && amp && mic);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_BUSY && !HomeIdSetClass.cur_focus);
+    assert(!strcmp(prompt, font_str(STR_HOME_ID_SET_BUSY)) && !strcmp(status, font_str(STR_BRANCH_ONLINE)));
+    assert(logo_visible && !*retry && !writes && reads == 4 && saves == 1);
+    for (int i = 0; i < 4; i++) {
+        check_slot(i, 9 + i);
+        assert(UserData.home_id[i] == 9 + i);
+    }
+}
+
+static void test_monitor_busy(void)
+{
+    testing_monitor = true;
+    monitor_event(CMD_MONITOR_START);
+    enter(3);
+    read_four(9, 10, 11, 12);
+    now += 12000;
+    intercom_event_detect();
+    assert(Intercom.status == INT_TALK);
+    expect_busy(KEY_INDEX_POUND);
+    for (int i = 0; i < 30; i++) tick(31);
+    assert(!*prompt && logo_visible && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
+
+    intercom_event_detect();
+    monitor_event(CMD_MONITOR_END);
+    now += 300;
+    intercom_event_detect();
+    assert(monitor_queries == 1 && Intercom.status == INT_READ_MONITOR_STATUS);
+    expect_busy(KEY_INDEX_DOWN);
+    /* A different active monitor keeps the bus occupied. */
+    receive((unsigned char[]){CMD_START, 4, CMD_SEND_MONITOR_STATUS, 1, 5 + CMD_SEND_MONITOR_STATUS, CMD_END}, 6);
+    now += 1000;
+    intercom_event_detect();
+    assert(Intercom.status == INT_TALK);
+    expect_busy(KEY_INDEX_UP);
+    monitor_event(CMD_MONITOR_END);
+    now += 800;
+    intercom_event_detect();
+    assert(monitor_queries == 2 && Intercom.status == INT_IDLE && !camera && !led && !amp && !mic);
+    tick(31);
+    assert(!exits && !writes && reads == 4 && saves == 1);
+    type_digits("94");
+    keys[KEY_INDEX_POUND]();
+    assert(writes == 1 && written_room == 94 && written_channel == HOME_ID1);
+    acknowledge_write();
+    read_four(94, 10, 11, 12);
+    assert(writes == 1 && reads == 8 && saves == 2 && !exits && HomeIdSetClass.cur_focus == 1);
+    assert(!strcmp(prompt, font_str(STR_HOME_ID_SET_SUCCESS)) && UserData.home_id[0] == 94);
+    puts("PASS: T10-A Busy during monitor, release check, second monitor and same-page manual retry");
 }
 
 static void test_room_save(void)
@@ -162,6 +231,7 @@ static void test_room_save(void)
     tick(31);
     assert(!writes && HomeIdSetClass.cur_focus == 0);
     assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_EXISTED);
+    assert(!strcmp(prompt, "Exists"));
     keys[KEY_INDEX_DOWN]();
     check_slot(0, 9);
     assert(HomeIdSetClass.cur_focus == 1);
@@ -219,6 +289,7 @@ static void test_room_save(void)
     acknowledge_write();
     read_four(95, 97, 11, 12); /* ACK, but old value */
     assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_FAIL);
+    assert(!strcmp(prompt, "Fail"));
     assert(HomeIdSetClass.cur_focus == 2 && saves == 3 && UserData.home_id[2] == 11);
     type_digits("255");
     keys[KEY_INDEX_UP]();
@@ -298,6 +369,7 @@ static void test_room_save(void)
     type_digits("91");
     keys[KEY_INDEX_POUND]();
     assert(Intercom.status == INT_TALK && writes == 9);
+    assert(!strcmp(prompt, "Busy"));
     check_slot(0, 96);
     Intercom.status = INT_IDLE;
     count = sizeof(UserData.home_id) / sizeof(UserData.home_id[0]) + 1;
@@ -317,6 +389,11 @@ int main(int argc, char **argv)
     page->enter();
     if (argc > 1 && !strcmp(argv[1], "--save")) {
         test_room_save();
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--busy")) {
+        if (argc > 2 && !strcmp(argv[2], "fa")) lang = language_persian;
+        test_monitor_busy();
         return 0;
     }
     type_digits("0");
@@ -349,7 +426,7 @@ int main(int argc, char **argv)
     assert(!beats);
     tick(300);
     assert(!strcmp(status, "Offline") && !strcmp(retry, "OK: Retry"));
-    assert(!Intercom.set_id(HOME_ID1, 7));
+    assert(Intercom.set_id(HOME_ID1, 7) == HOME_WRITE_REJECTED);
     assert(!writes && Intercom.status != INT_SET_HOME_ID);
     reply(1, 23);
     expect_locked();
@@ -497,7 +574,12 @@ bool text_display(text *t, const char *s)
 {
     if (t->pos.point.x == 40 && t->pos.point.y == 15) snprintf(title, sizeof(title), "%s", s);
     if (page != &layout_home_id_set) return true;
-    if (!strcmp(s, font_str(STR_BRANCH_RETRY))) {
+    if (t->pos.point.x == 380 && t->pos.point.y == 15) {
+        assert(t->pos.point.x >= status_area.point.x + status_area.vector.width);
+        assert(t->pos.vector.width == 92 && t->pos.vector.height == 40);
+        if (!strcmp(s, font_str(STR_HOME_ID_SET_BUSY))) assert(t->font_color == 0xFFFED606);
+        snprintf(prompt, sizeof(prompt), "%s", s);
+    } else if (!strcmp(s, font_str(STR_BRANCH_RETRY))) {
         retry_area = t->pos;
         assert(retry_area.point.x >= status_area.point.x + status_area.vector.width);
         assert(retry_area.point.x + retry_area.vector.width <= 480);
@@ -514,6 +596,7 @@ bool text_display(text *t, const char *s)
 bool gui_erase(const position *p, unsigned int c)
 {
     if (page != &layout_home_id_set) return true;
+    if (p->point.y == 15 && p->point.x <= 380 && p->point.x + p->vector.width >= 472) *prompt = 0;
     /* The TABA image starts at row 193. No read, retry or edit may clear it. */
     if (p->point.y == 151 && p->vector.height == 84 && p->vector.width == 480)
         logo_visible = 0; /* the confirmation dialog temporarily covers the logo */
@@ -547,9 +630,9 @@ long ak_diff_ms_time(const struct ak_timeval *a, const struct ak_timeval *b)
 }
 void ak_sleep_ms(const int ms) {}
 bool standby_timer_reset(void) { return true; }
-bool camera_led_gpio_control(bool on) { assert(0); return false; }
-bool camera_power_gpio_control(bool on) { assert(0); return false; }
-bool amplifier_gpio_control(bool on) { assert(0); return false; }
-bool mic_mute_gpio_control(bool on) { assert(0); return false; }
+bool camera_led_gpio_control(bool on) { assert(testing_monitor); led = on; return true; }
+bool camera_power_gpio_control(bool on) { assert(testing_monitor); camera = on; return true; }
+bool amplifier_gpio_control(bool on) { assert(testing_monitor); amp = on; return true; }
+bool mic_mute_gpio_control(bool on) { assert(testing_monitor); mic = on; return true; }
 bool intercom_open_door(bool on) { assert(0); return false; }
 int get_camera_power_state(void) { return 0; }

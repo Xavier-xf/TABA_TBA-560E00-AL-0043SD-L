@@ -28,7 +28,7 @@ typedef enum
 	HOME_ID_SET_STATUS_SUCCESS, // 房号设置成功
 	HOME_ID_SET_STATUS_FAIL,	// 房号设置失败（如重复、格式错误等）
 	HOME_ID_SET_STATUS_EXISTED, // 房号已存在（与已有房号冲突）
-	HOME_ID_SET_STATUS_			// 预留状态位（扩展用）
+	HOME_ID_SET_STATUS_BUSY,	// 对讲占用，未发送房号设置指令
 } SET_HOME_ID_STATUS;
 
 /*********************************************************************************************************

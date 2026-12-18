@@ -652,16 +652,22 @@ static void intercom_call_home_id(void)
 	}
 }
 
-static bool intercom_set_home_id(unsigned char channel, unsigned int room)
+static HOME_WRITE_RESULT intercom_set_home_id(unsigned char channel, unsigned int room)
 {
 	if (channel < HOME_ID1 || channel > HOME_ID4 || !room || room > 9999)
-		return false;
+		return HOME_WRITE_REJECTED;
 
 	pthread_mutex_lock(&home_read_lock);
-	if (home_read.status != HOME_READ_ONLINE || Intercom.status != INT_IDLE)
+	if (home_read.status != HOME_READ_ONLINE)
 	{
 		pthread_mutex_unlock(&home_read_lock);
-		return false;
+		return HOME_WRITE_REJECTED;
+	}
+	// Online 表示已读到四路房号，监控或查询占用期间仍不能发起写入。
+	if (Intercom.status != INT_IDLE)
+	{
+		pthread_mutex_unlock(&home_read_lock);
+		return HOME_WRITE_BUSY;
 	}
 	// 使用刚读完的分支器地址，等待应答期间不接受任何 B7。
 	home_read.status = HOME_READ_PENDING;
@@ -671,7 +677,7 @@ static bool intercom_set_home_id(unsigned char channel, unsigned int room)
 	Intercom.status = INT_SET_HOME_ID;
 	Intercom.send_cmd(CMD_SET_HOME_ID, channel, room >> 8, room & 0xff, home_read.address);
 	pthread_mutex_unlock(&home_read_lock);
-	return true;
+	return HOME_WRITE_STARTED;
 }
 
 STR_IntercomClass Intercom = {
