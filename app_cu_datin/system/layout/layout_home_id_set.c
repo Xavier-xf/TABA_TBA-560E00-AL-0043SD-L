@@ -877,11 +877,11 @@ static void selectDialog_init(void)
 
 	position text2_pos = {{180, 185 + 10}, {60, 50}};
 	text_init(&font.text2, &text2_pos, 20);
-	font.string2 = font_str(STR_CARD_MANAGE_YES);
+	font.string2 = font_str(STR_COMMON_YES);
 
 	position text3_pos = {{240, 185 + 10}, {60, 50}};
 	text_init(&font.text3, &text3_pos, 20);
-	font.string3 = font_str(STR_CARD_MANAGE_NO);
+	font.string3 = font_str(STR_COMMON_NO);
 
 	widget_dialog_box_init(HomeIdSetClass.selectDialog,
 						   &box,

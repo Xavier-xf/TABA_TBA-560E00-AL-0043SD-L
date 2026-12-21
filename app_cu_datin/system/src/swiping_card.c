@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define FRAME_SIZE 12
+#define FRAME_SIZE CARD_RAW_SIZE
 
 // 路由、分片和待领取的整帧共用一把锁。切换房号/页面时不沿用上一状态的卡。
 static pthread_mutex_t reader_lock = PTHREAD_MUTEX_INITIALIZER;

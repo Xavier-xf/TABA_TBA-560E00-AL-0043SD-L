@@ -139,7 +139,7 @@ static void confirmation(void)
 		if (ui.yes == i)
 			fill(330, y, 137, 46, NAVY);
 		label(332, y, 22, 46, 24, color, "<");
-		label(354, y, 89, 46, 26, color, font_str(i ? STR_CARD_MANAGE_YES : STR_CARD_MANAGE_NO));
+		label(354, y, 89, 46, 26, color, font_str(i ? STR_COMMON_YES : STR_COMMON_NO));
 		label(443, y, 22, 46, 24, color, ">");
 	}
 	hint(33, 161, KEY_INDEX_POUND, STR_RFID_CONFIRM);

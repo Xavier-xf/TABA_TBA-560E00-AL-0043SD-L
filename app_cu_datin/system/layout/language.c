@@ -37,13 +37,13 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		// layout system set font
 		{"Time and Date", "ساعت و تاریخ"},
 		{"Language", "زبان"},
-		{"Volume setting", "تنظیمات صدا"}, // 25
+		{"Volume setting", "تنظیمات صدا"},
 		{"English", "انگلیسی"},
 		{"Reset Factory", "بازگشت به تنظیمات کارخانه"},
 		// layout time set font
 		{"Year", "سال"},
 		{"Month", "ماه"},
-		{"Day", "روز"}, // 30
+		{"Day", "روز"},
 		{"Hour", "ساعت"},
 		{"Minute", "دقیقه"},
 		// layout home id set font
@@ -54,37 +54,17 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"ERROR", "خطا"},
 		{"M1", "مانیتور 1"},
 		{"M2", "مانیتور 2"},
-		{"M3", "مانیتور 3"}, // 35
+		{"M3", "مانیتور 3"},
 		{"M4", "مانیتور 4"},
 		{"Success", "موفق"},
 		{"Fail", "ناموفق"},
 		{"Exists", "تکراری"},
-		{"The number has been set", "تعداد تعیین شده است"}, // 40
+		{"The number has been set", "تعداد تعیین شده است"},
 		{"are you sure you want to set it?", "آیا مطمئن هستید که می خواهید آن را تنظیم کنید؟"},
-		// layout card manage font
-		{"Add new card", "اضافه کردن کارت جدید"},
-		{"delete card", "حذف کارت با شماره اتاق"},
-		{"delete all the cards", "حذف همه کارتها"},
-		{"Delete all", "آیا مطمئن هستید؟"}, // 45
+		// Shared confirmation and RFID
 		{"Yes", "بله"},
 		{"No", "خیر"},
-		{"Success", "موفق"},
-		{"UNIT:", "واحد"},
 		{"TAG:", "تگ"},
-		{"ERASE", "پاک کردن"},
-		{"ERASE ALL", "حذف همه"},
-		{"ERASE TAG", "حذف کارت"},
-		{"SAVE:", "ذخیره"},
-		// layout card number font
-		{"Please enter room number", "لطفا شماره اتاق را وارد کنید"},
-		{"Success", "موفق"}, // 50
-		{"Add card success", "کارت اضافه شد"},
-		{"Delete card success", "کارت حذف شد"},
-		{"Room number error", "شماره اتاق وجود ندارد"},
-		{"Card number error", "شماره کارت وجود ندارد"},
-		// layout swiping number font
-		{"Please put your card in the card section", "لطفا کارت را در مقابل کارتخوان قرار دهید"},
-		{"Add Success !", "کارت اضافه شد"},
 		{"Deleting...", "در حال حذف"},
 		// bottom logo font
 		{"TABA", "تابا"},

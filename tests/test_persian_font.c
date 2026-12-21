@@ -77,6 +77,9 @@ int main(int argc, char **argv)
     fclose(fp);
 
     font_file_load(&persian);
+    assert(!strcmp(font_str(STR_COMMON_YES), "بله") && !strcmp(font_str(STR_COMMON_NO), "خیر"));
+    assert(!strcmp(font_str(STR_CARD_MANAGE_TAG), "تگ"));
+    assert(!strcmp(font_str(STR_CARD_MANAGE_WAIT_DELETE), "در حال حذف"));
     render(font_str(STR_BRANCH_ONLINE), 184, 22);
     assert(count == 5 && glyphs[2] == 0xfefc && glyphs[3] == 0xfee7);
     render(font_str(STR_BRANCH_OFFLINE), 132, 22);
@@ -99,6 +102,9 @@ int main(int argc, char **argv)
     }
     current = language_english;
     font_file_load(&english);
+    assert(!strcmp(font_str(STR_COMMON_YES), "Yes") && !strcmp(font_str(STR_COMMON_NO), "No"));
+    assert(!strcmp(font_str(STR_CARD_MANAGE_TAG), "TAG:"));
+    assert(!strcmp(font_str(STR_CARD_MANAGE_WAIT_DELETE), "Deleting..."));
     render(font_str(STR_BRANCH_RETRY), 150, 20);
     assert(count == 9 && glyphs[0] == 'O' && glyphs[1] == 'K');
     render(font_str(STR_HOME_ID_SET_BUSY), 92, 20);

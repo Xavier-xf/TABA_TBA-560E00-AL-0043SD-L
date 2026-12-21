@@ -1,7 +1,7 @@
 #ifndef USER_DATA_H
 #define USER_DATA_H
 
-#define USER_CARD_TOTAL 31000
+#define UNIT_NUMBER_LIMIT 3100  // 有效房号 1～3099，独立于卡片容量
 
 enum sys_conf
 {

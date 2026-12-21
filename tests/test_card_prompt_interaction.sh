@@ -9,7 +9,7 @@ trap 'rm -f "$work/test" "$work/card_data" "$work/card_data.tmp"; rmdir "$work"'
     -Werror=implicit-function-declaration -Werror=format -Wformat -DCARD_ID_DATA_PATH='"card_data"' \
     -I"$app/include/api" -I"$app/include/anyka" -I"$app/system/layout" \
     -I"$app/system/src" -I"$app/system/ui" "$tests/test_card_manage.c" \
-    "$app/system/src/card_store.c" "$app/system/src/swiping_card.c" \
+    "$app/system/src/card_store.c" "$app/system/src/card_file.c" "$app/system/src/swiping_card.c" \
     "$app/system/layout/layout_card_manage.c" "$app/system/layout/language.c" \
     -Wl,--wrap=fsync -o "$work/test"
 cd "$work"

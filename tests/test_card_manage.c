@@ -138,7 +138,7 @@ static void unit_flow(void)
     key(UP); key(X);
     assert(visits == 1);
     struct stat st;
-    assert(!stat("card_data", &st) && st.st_size == 31000 * 32);
+    assert(!stat("card_data", &st) && st.st_size == 32 + 3 * 32);
     card_id_data_init();
     assert(card_registered(ID_A) && card_registered(ID_B) && card_count(124) == 1);
     scan(A); scan(D); assert(doors == 1);
@@ -202,8 +202,12 @@ static void limits_and_persistence(void)
     assert(visible("3099") && visible("0123456789"));
     key(X); key(UP); key(X); key(X);
     assert(doors == 2 && visits == 3);
+    card_id_data_init();
+    assert(card_count(3099) == 10 && card_count(124) == 1);
+    // Supply an actual fixed-slot file, never patch a live compact database.
     // Simulate ambiguous legacy entries. A typed number must never pick an arbitrary unit.
-    FILE *f = fopen("card_data", "r+b"); assert(f);
+    FILE *f = fopen("card_data", "w+b"); assert(f);
+    assert(!ftruncate(fileno(f), 31000 * 32));
     char raw[32] = ID_A;
     assert(!fseek(f, 8 * 320, SEEK_SET) && fwrite(raw, 1, 32, f) == 32);
     strcpy(raw + 23, "0a0d");
@@ -214,7 +218,8 @@ static void limits_and_persistence(void)
     assert(card_find(NULL, ID_A, &r) == CARD_OK && r.unit == 8);
     assert(card_update(CARD_REMOVE_ONE, &r) == CARD_OK && card_count(9) == 1);
     assert(card_update(CARD_REMOVE_ONE, &r) == CARD_NOT_FOUND);
-    assert(card_count(3099) == 10 && card_count(124) == 1);
+    card_id_data_init();
+    assert(!card_registered(ID_A) && card_registered(raw) && !card_count(8) && card_count(9) == 1);
     assert(!truncate("card_data", 4096));
     card_id_data_init();
     assert(!card_registered(raw) && card_count(9) < 0);

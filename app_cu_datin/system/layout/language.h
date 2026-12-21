@@ -37,7 +37,7 @@ typedef enum
 	STR_SET_UNLOCK_SET,			 // Unlock Password (解锁密码)
 	STR_SET_PASSWORD_SET,		 // Setting Password (设置密码)
 	STR_SET_CONFIGURE_UNIT_ADDR, // OutPut (输出/单元地址配置)
-	STR_SET_CARD_MANAGEMENT,	 // NFC (NFC/卡片管理)
+	STR_SET_CARD_MANAGEMENT,	 // RFID (卡片管理)
 
 	// -------------------------- 系统设置界面文字 --------------------------
 	STR_SYSTEM_SET_TIME_SET,   // Time and Date (时间和日期)
@@ -69,32 +69,10 @@ typedef enum
 	STR_HOME_ID_SET_SELECT_DIALOG_BOX_TITLE1, // The number has been set (编号已设置)
 	STR_HOME_ID_SET_SELECT_DIALOG_BOX_TITLE2, // are you sure you want to set it? (确定要设置吗？)
 
-	// -------------------------- 卡片管理界面文字 --------------------------
-	STR_CARD_MANAGE_ADD_CARD,		 // Add new card (添加新卡片)
-	STR_CARD_MANAGE_DELETE_CARD,	 // delete card (删除指定房间号卡片)
-	STR_CARD_MANAGE_DELETE_ALL_CARD, // delete all the cards (删除所有卡片)
-	STR_CARD_MANAGE_ARE_YOU_SURE,	 // Delete all (确认删除所有？)
-	STR_CARD_MANAGE_YES,			 // Yes (是)
-	STR_CARD_MANAGE_NO,				 // No (否)
-	STR_CARD_MANAGE_SUCCESS,		 // Success (成功)
-	STR_CARD_MANAGE_UNIT,
+	// 公共确认框与 RFID
+	STR_COMMON_YES,
+	STR_COMMON_NO,
 	STR_CARD_MANAGE_TAG,
-	STR_CARD_MANAGE_ERASE,
-	STR_CARD_MANAGE_ERASE_ALL,
-	STR_CARD_MANAGE_ERASE_TAG,
-	STR_CARD_MANAGE_SAVE,
-
-	// -------------------------- 卡片编号输入界面文字 --------------------------
-	STR_CARD_NUMBER_INPUT_UNIT_NUMBER, // Please enter room number (请输入房间号)
-	STR_CARD_NUMBER_SUCCESS,		   // Success (成功)
-	STR_CARD_NUMBER_ADD_SUCCESS,	   // Add card success (添卡成功)
-	STR_CARD_NUMBER_DELETE_SUCCESS,	   // Delete card success (删卡成功)
-	STR_CARD_NUMBER_UNIT_NUMBER_ERROR, // Room number error (房间号错误/不存在)
-	STR_CARD_NUMBER_TAG_ERROR,		   // Card number error (卡号错误/不存在)
-
-	// -------------------------- 刷卡操作界面文字 --------------------------
-	STR_SWIPING_CARD_PUT_CARD,	 // Please put your card in the card section (请将卡片放置到刷卡区)
-	STR_SWIPING_CARD_SUCCESS,	 // Add Success ! (添加成功！)
 	STR_CARD_MANAGE_WAIT_DELETE, // Deleting... (正在删除...)
 
 	// -------------------------- 底部Logo文字 --------------------------

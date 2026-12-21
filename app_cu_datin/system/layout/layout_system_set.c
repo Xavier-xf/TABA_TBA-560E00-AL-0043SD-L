@@ -193,12 +193,12 @@ static void system_set_dialog_box_init(void)
 	position text2_pos = {{152, 140}, {40, 30}};
 	text_init(&font.text2, &text2_pos, 20);
 	font.text2.font_color = 0xFFFF0000;
-	font.string2 = font_str(STR_CARD_MANAGE_YES);
+	font.string2 = font_str(STR_COMMON_YES);
 
 	position text3_pos = {{290, 140}, {40, 30}};
 	text_init(&font.text3, &text3_pos, 20);
 	font.text3.font_color = 0xFFFFFFFF;
-	font.string3 = font_str(STR_CARD_MANAGE_NO);
+	font.string3 = font_str(STR_COMMON_NO);
 
 	widget_dialog_box_init(SystemSetClass.dialog_box,
 						   &box,
@@ -250,12 +250,12 @@ static void system_set_dialog_display(void)
 		position text2_pos = {{152, 140}, {40, 30}};
 		text_init(&font.text2, &text2_pos, 20);
 		font.text2.font_color = 0xFFFF0000;
-		font.string2 = font_str(STR_CARD_MANAGE_YES);
+		font.string2 = font_str(STR_COMMON_YES);
 
 		position text3_pos = {{290, 140}, {40, 30}};
 		text_init(&font.text3, &text3_pos, 20);
 		font.text3.font_color = 0xFFFFFFFF;
-		font.string3 = font_str(STR_CARD_MANAGE_NO);
+		font.string3 = font_str(STR_COMMON_NO);
 		text_display(&font.text2, font.string2);
 		text_display(&font.text3, font.string3);
 	}

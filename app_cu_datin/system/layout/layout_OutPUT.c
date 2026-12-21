@@ -372,7 +372,7 @@ static void output_key_ring_up(void)
         }
         break;
     case OUPUT_UNIT_FOCUS:
-        if (number > 0 && number < USER_CARD_TOTAL / 10)
+        if (number > 0 && number < UNIT_NUMBER_LIMIT)
         {
             if (set_int_conf(ADMIN_CALL_NUMBER, number) == 0)
             {
