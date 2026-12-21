@@ -14,6 +14,24 @@ typedef enum
 	INTERCOM_BUSINESS_LOCAL_RESPONSE
 } INTERCOM_BUSINESS_TYPE;
 
+// UI 发起/取消业务，串口线程分派应答。收帧不持锁，状态变化和发帧按顺序处理。
+static pthread_mutex_t intercom_lock = PTHREAD_MUTEX_INITIALIZER;
+#define CALL_ACK_MS 3000u
+#define CALL_START_MS 10000u
+#define CALL_GUARD_MS 120000u
+#define ACK_DRAIN_MS 300u
+static struct
+{
+	CALL_STATUS status;
+	unsigned int number;
+	uint32_t sent_ms;
+	uint32_t matched_ms;
+	bool monitor_at_start;
+	bool saw_start;
+} outgoing;
+static bool drain_ack;
+static uint32_t cancelled_ms;
+static struct ak_timeval monitor_query_start;
 static struct ak_timeval g_monitor_2min_start_time = {0, 0};
 static struct ak_timeval g_heartbeat_send_time = {0, 0};
 static struct ak_timeval g_intercom_bus_active_time = {0, 0};
@@ -99,10 +117,36 @@ static void intercom_amplifier_reopen_check(void)
 	}
 }
 
+// AA 00 没有来源和序号。快速退出后留出短暂的旧应答排空时间，不将其作为新呼叫依据。
+static void defer_next_call(void)
+{
+	drain_ack = true;
+	cancelled_ms = os_get_ms();
+}
+
+static void call_finish(CALL_STATUS result)
+{
+	if (Intercom.status == INT_WAIT_ACK)
+		Intercom.status = INT_IDLE;
+	if (whichAway == FROM_OUTDOOR)
+		whichAway = FROM_NONE;
+	outgoing.status = result;
+}
+
 static void intercom_monitor_start_process(void)
 {
 	Intercom.send_cmd(CMD_ACK, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
 	Intercom.status = INT_TALK;
+	if (outgoing.status == CALL_WAIT_ACK)
+		outgoing.saw_start = true;
+	else if (outgoing.status == CALL_MATCHED || outgoing.status == CALL_END_CHECK)
+	{
+		if (outgoing.status == CALL_MATCHED && !outgoing.monitor_at_start &&
+			(uint32_t)os_get_ms() - outgoing.matched_ms >= CALL_START_MS)
+			call_finish(CALL_UNAVAILABLE);
+		else
+			outgoing.status = CALL_ACTIVE;
+	}
 	intercom_amplifier_reopen_cancel();
 	camera_led_gpio_control(true);
 	camera_power_gpio_control(true);
@@ -126,14 +170,16 @@ static void intercom_monitor_end_process(void)
 	Intercom.send_cmd(CMD_ACK, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
 	ak_sleep_ms(10);
 	Intercom.send_cmd(CMD_READ_MONITOR_STATUS, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+	ak_get_ostime(&monitor_query_start);
 	Intercom.status = INT_READ_MONITOR_STATUS;
+	if (outgoing.status == CALL_ACTIVE)
+		outgoing.status = CALL_END_CHECK;
 
 	whichAway = FROM_NONE;
 }
 
 // B7 只带通道和房号。串口线程收帧，页面定时器取整组结果，禁止逐帧写 UI。
 #define HOME_READ_TIMEOUT_MS 300
-static pthread_mutex_t home_read_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct
 {
 	HOME_READ_STATUS status;
@@ -171,10 +217,26 @@ static void intercom_ack_process(unsigned char data1)
 	if (data1 != 0x00)
 		return;
 
-	pthread_mutex_lock(&home_read_lock);
 	if (home_read.waiting_ack)
+	{
 		home_read_begin_channels();
-	pthread_mutex_unlock(&home_read_lock);
+		return;
+	}
+	// 仅在当前拨号的应答窗口接受一次。匹配不等于响铃或接听。
+	uint32_t now = os_get_ms();
+	if (outgoing.status == CALL_WAIT_ACK && now - outgoing.sent_ms < CALL_ACK_MS)
+	{
+		outgoing.matched_ms = now;
+		outgoing.status = CALL_MATCHED;
+		// B4 可能先于 AA 00 到达。已有监控不能单独使呼叫成功。
+		if (outgoing.saw_start && Intercom.status == INT_TALK)
+			outgoing.status = CALL_ACTIVE;
+		else if (outgoing.saw_start && Intercom.status == INT_READ_MONITOR_STATUS)
+			outgoing.status = CALL_END_CHECK;
+		else if (outgoing.saw_start && Intercom.status == INT_IDLE)
+			// 先收到开始和结束，空闲查询也已完成。迟到的确认不应重新等 10 秒。
+			call_finish(CALL_FINISHED);
+	}
 }
 
 static void home_read_finish(HOME_READ_STATUS status)
@@ -187,30 +249,34 @@ static void home_read_finish(HOME_READ_STATUS status)
 
 void intercom_home_read_cancel(void)
 {
-	pthread_mutex_lock(&home_read_lock);
-	if (home_read.waiting_ack && Intercom.status == INT_SET_HOME_ID)
-		Intercom.status = INT_IDLE;
+	pthread_mutex_lock(&intercom_lock);
+	if (home_read.waiting_ack)
+	{
+		defer_next_call();
+		if (Intercom.status == INT_SET_HOME_ID)
+			Intercom.status = INT_IDLE;
+	}
 	home_read.waiting_ack = false;
 	if (home_read.status == HOME_READ_PENDING)
 		home_read_finish(HOME_READ_IDLE);
 	else
 		home_read.status = HOME_READ_IDLE;
-	pthread_mutex_unlock(&home_read_lock);
+	pthread_mutex_unlock(&intercom_lock);
 }
 
 static void intercom_read_home_id(void)
 {
 	unsigned int number = HomeIdSetClass.branch_number;
-	pthread_mutex_lock(&home_read_lock);
+	pthread_mutex_lock(&intercom_lock);
 	if (home_read.status == HOME_READ_PENDING)
 	{
-		pthread_mutex_unlock(&home_read_lock);
+		pthread_mutex_unlock(&intercom_lock);
 		return;
 	}
 	if (number < 1 || number > BRANCH_NUMBER_MAX)
 	{
 		home_read_finish(HOME_READ_ERROR);
-		pthread_mutex_unlock(&home_read_lock);
+		pthread_mutex_unlock(&intercom_lock);
 		return;
 	}
 	// 界面编号从 1 开始。四路读取、重试和写入共用本次选定的拨码地址。
@@ -225,12 +291,11 @@ static void intercom_read_home_id(void)
 	{
 		home_read_begin_channels();
 	}
-	pthread_mutex_unlock(&home_read_lock);
+	pthread_mutex_unlock(&intercom_lock);
 }
 
 static void intercom_read_home_id_process(unsigned char channel, unsigned char high, unsigned char low)
 {
-	pthread_mutex_lock(&home_read_lock);
 	if (home_read.status == HOME_READ_PENDING && channel >= HOME_ID1 && channel == home_read.channel)
 	{
 		home_read.received = true;
@@ -249,12 +314,11 @@ static void intercom_read_home_id_process(unsigned char channel, unsigned char h
 			}
 		}
 	}
-	pthread_mutex_unlock(&home_read_lock);
 }
 
 HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4])
 {
-	pthread_mutex_lock(&home_read_lock);
+	pthread_mutex_lock(&intercom_lock);
 	if (home_read.status == HOME_READ_PENDING &&
 		(uint32_t)os_get_ms() - home_read.sent_ms >= HOME_READ_TIMEOUT_MS)
 	{
@@ -275,16 +339,25 @@ HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4])
 	HOME_READ_STATUS status = home_read.status;
 	if (status == HOME_READ_ONLINE)
 		memcpy(rooms, home_read.rooms, sizeof(home_read.rooms));
-	pthread_mutex_unlock(&home_read_lock);
+	pthread_mutex_unlock(&intercom_lock);
 	return status;
+}
+
+static bool monitor_query_expired(void)
+{
+	struct ak_timeval now;
+	ak_get_ostime(&now);
+	return ak_diff_ms_time(&now, &monitor_query_start) >= 800;
 }
 
 static void intercom_read_monitor_status_process(unsigned char data1)
 {
-	// 有楼层分支器监控
-	if (Intercom.status == INT_READ_MONITOR_STATUS && data1 == 1)
+	// 串口可能阻塞至查询窗口以外，不能让迟到的 B9 恢复已经结束的监控。
+	if (Intercom.status == INT_READ_MONITOR_STATUS && data1 == 1 && !monitor_query_expired())
 	{
 		Intercom.status = INT_TALK;
+		if (outgoing.status == CALL_END_CHECK)
+			outgoing.status = CALL_ACTIVE;
 		LOG_WHITE("有楼层分支器监控\n");
 	}
 	intercom_business_finish_delay();
@@ -292,22 +365,16 @@ static void intercom_read_monitor_status_process(unsigned char data1)
 
 static void monitor_status_check(void)
 {
-	static struct ak_timeval start_cpu_time = {0, 0};
-	struct ak_timeval current_cpu_time, g_monitor_2min_end_time;
+	struct ak_timeval g_monitor_2min_end_time;
 
-	if (Intercom.status == INT_READ_MONITOR_STATUS)
+	if (Intercom.status == INT_READ_MONITOR_STATUS && monitor_query_expired())
 	{
-		ak_get_ostime(&current_cpu_time);
-		if (ak_diff_ms_time(&current_cpu_time, &start_cpu_time) >= 800)
-		{
-			Intercom.status = INT_IDLE;
-			intercom_talk_output_close_then_reopen_amp();
-			intercom_business_finish_delay();
-		}
-	}
-	else
-	{
-		ak_get_ostime(&start_cpu_time);
+		Intercom.status = INT_IDLE;
+		// 查询窗口内没有其他监控回复，只能确认公共通道释放，不能断言某户挂断。
+		if (outgoing.status == CALL_END_CHECK)
+			call_finish(CALL_FINISHED);
+		intercom_talk_output_close_then_reopen_amp();
+		intercom_business_finish_delay();
 	}
 
 	if (Intercom.status == INT_TALK)
@@ -317,6 +384,8 @@ static void monitor_status_check(void)
 		if (ak_diff_ms_time(&g_monitor_2min_end_time, &g_monitor_2min_start_time) >= MONITOR_2MIN_TIMEOUT_MS)
 		{
 			Intercom.status = INT_IDLE;
+			if (outgoing.status == CALL_ACTIVE)
+				call_finish(CALL_FINISHED);
 			intercom_talk_output_close_then_reopen_amp();
 			LOG_WHITE("Monitor 2 minutes timeout, force close!\n");
 		}
@@ -427,7 +496,9 @@ void intercom_event_detect(void)
 {
 	unsigned char cmd, data1 = CMD_NULL, data2 = CMD_NULL, data3 = CMD_NULL, data4 = CMD_NULL;
 
-	if (Intercom.receive_cmd(&cmd, &data1, &data2, &data3, &data4) == 1)
+	bool received = Intercom.receive_cmd(&cmd, &data1, &data2, &data3, &data4) == 1;
+	pthread_mutex_lock(&intercom_lock);
+	if (received)
 	{
 		intercom_mark_bus_activity();
 		// LOG_WHITE("cmd = %#x  %#x, %#x, %#x, %#x \n", cmd, data1, data2, data3, data4);
@@ -470,11 +541,10 @@ void intercom_event_detect(void)
 		}
 	}
 
-	pthread_mutex_lock(&home_read_lock);
 	intercom_heartbeat_check();
-	pthread_mutex_unlock(&home_read_lock);
 	monitor_status_check();
 	intercom_amplifier_reopen_check();
+	pthread_mutex_unlock(&intercom_lock);
 }
 
 /********************************************************************************
@@ -623,33 +693,98 @@ static char receive_can_cmd_decode(unsigned char *cmd, unsigned char *data1, uns
 	return 1;
 }
 
+static void call_send_if_ready(uint32_t now)
+{
+	// 不打断 B5 后的总线查询，也不把上一笔改号/拨号的迟到回复当成本次回复。
+	if ((drain_ack && now - cancelled_ms < ACK_DRAIN_MS) || Intercom.status == INT_READ_MONITOR_STATUS)
+		return;
+	drain_ack = false;
+	unsigned int n = outgoing.number;
+	outgoing.monitor_at_start = Intercom.status == INT_TALK;
+	outgoing.saw_start = false;
+	outgoing.sent_ms = now;
+	outgoing.status = CALL_WAIT_ACK;
+	if (!outgoing.monitor_at_start)
+	{
+		Intercom.status = INT_WAIT_ACK;
+		whichAway = FROM_OUTDOOR;
+	}
+	Intercom.send_cmd(CMD_DIAL, n / 1000, n / 100 % 10, n / 10 % 10, n % 10);
+}
+
 static void intercom_call_home_id(void)
 {
+	int number = 0;
 	if (CallingClass.call_object == CALL_USER)
 	{
-		Intercom.send_cmd(CMD_DIAL, DialClass.home_id[0], DialClass.home_id[1], DialClass.home_id[2], DialClass.home_id[3]);
+		for (int i = 0; i < 4; ++i)
+			number = number * 10 + DialClass.home_id[i];
 	}
 	else
+		number = get_int_conf(ADMIN_CALL_NUMBER);
+
+	pthread_mutex_lock(&intercom_lock);
+	if (number <= 0 || number > 9999 || home_read.status == HOME_READ_PENDING || Intercom.status == INT_SET_HOME_ID)
+		outgoing.status = CALL_UNAVAILABLE;
+	else
 	{
-		int admin_num = get_int_conf(ADMIN_CALL_NUMBER);
-		if (admin_num > 0 && admin_num < 10000)
+		outgoing.number = number;
+		outgoing.status = CALL_QUEUED;
+		outgoing.sent_ms = os_get_ms();
+		call_send_if_ready(outgoing.sent_ms);
+	}
+	pthread_mutex_unlock(&intercom_lock);
+}
+
+CALL_STATUS intercom_call_poll(void)
+{
+	pthread_mutex_lock(&intercom_lock);
+	uint32_t now = os_get_ms();
+	uint32_t elapsed = now - outgoing.sent_ms;
+	switch (outgoing.status)
+	{
+	case CALL_QUEUED:
+		if (elapsed >= CALL_ACK_MS)
+			call_finish(CALL_UNAVAILABLE);
+		else
+			call_send_if_ready(now);
+		break;
+	case CALL_WAIT_ACK:
+		if (elapsed >= CALL_ACK_MS)
+			call_finish(CALL_UNAVAILABLE);
+		break;
+	case CALL_MATCHED:
+		// 同一分支器已有监控时，可能不会再发 B4。不能把旧监控的结束当作本户挂断。
+		if (outgoing.monitor_at_start)
 		{
-			unsigned char data1 = (admin_num / 1000) % 10;
-			unsigned char data2 = (admin_num / 100) % 10;
-			unsigned char data3 = (admin_num / 10) % 10;
-			unsigned char data4 = admin_num % 10;
-			Intercom.send_cmd(CMD_DIAL, data1, data2, data3, data4);
+			if (elapsed >= CALL_GUARD_MS ||
+				(Intercom.status == INT_IDLE && now - outgoing.matched_ms >= CALL_START_MS))
+				call_finish(CALL_FINISHED);
 		}
+		else if (now - outgoing.matched_ms >= CALL_START_MS)
+			call_finish(CALL_UNAVAILABLE);
+		break;
+	case CALL_ACTIVE:
+	case CALL_END_CHECK:
+		if (elapsed >= CALL_GUARD_MS)
+			call_finish(CALL_FINISHED);
+		break;
+	default:
+		break;
 	}
-	Intercom.status = INT_WAIT_ACK;
-	whichAway = FROM_OUTDOOR;
+	CALL_STATUS status = outgoing.status;
+	pthread_mutex_unlock(&intercom_lock);
+	return status;
+}
 
-	if (get_camera_power_state() == 2)
-	{
-		LOG_WHITE("camera is opened\n");
-
-		Intercom.status = INT_TALK;
-	}
+void intercom_call_cancel(void)
+{
+	pthread_mutex_lock(&intercom_lock);
+	if (outgoing.status == CALL_WAIT_ACK)
+		defer_next_call();
+	// X 仅结束本地等待，不发送远端挂断，不关闭其他住户的音视频。
+	call_finish(CALL_IDLE);
+	pthread_mutex_unlock(&intercom_lock);
 }
 
 static HOME_WRITE_RESULT intercom_set_home_id(unsigned char channel, unsigned int room)
@@ -657,16 +792,16 @@ static HOME_WRITE_RESULT intercom_set_home_id(unsigned char channel, unsigned in
 	if (channel < HOME_ID1 || channel > HOME_ID4 || !room || room > 9999)
 		return HOME_WRITE_REJECTED;
 
-	pthread_mutex_lock(&home_read_lock);
+	pthread_mutex_lock(&intercom_lock);
 	if (home_read.status != HOME_READ_ONLINE)
 	{
-		pthread_mutex_unlock(&home_read_lock);
+		pthread_mutex_unlock(&intercom_lock);
 		return HOME_WRITE_REJECTED;
 	}
 	// Online 表示已读到四路房号，监控或查询占用期间仍不能发起写入。
 	if (Intercom.status != INT_IDLE)
 	{
-		pthread_mutex_unlock(&home_read_lock);
+		pthread_mutex_unlock(&intercom_lock);
 		return HOME_WRITE_BUSY;
 	}
 	// 使用刚读完的分支器地址，等待应答期间不接受任何 B7。
@@ -676,7 +811,7 @@ static HOME_WRITE_RESULT intercom_set_home_id(unsigned char channel, unsigned in
 	home_read.sent_ms = os_get_ms();
 	Intercom.status = INT_SET_HOME_ID;
 	Intercom.send_cmd(CMD_SET_HOME_ID, channel, room >> 8, room & 0xff, home_read.address);
-	pthread_mutex_unlock(&home_read_lock);
+	pthread_mutex_unlock(&intercom_lock);
 	return HOME_WRITE_STARTED;
 }
 

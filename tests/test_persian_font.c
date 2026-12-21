@@ -85,6 +85,8 @@ int main(int argc, char **argv)
     assert(count == 14 && fallback_count == 2 && glyphs[0] == 'O' && glyphs[1] == 'K');
     render(font_str(STR_HOME_ID_SET_BUSY), 92, 20);
     assert(count == 5 && !strcmp(font_str(STR_HOME_ID_SET_BUSY), "مشغول"));
+    render(font_str(STR_CALLING_UNAVAILABLE), 310, 36);
+    render(font_str(STR_CALLING_BACK), 90, 24);
     render("لالا", 132, 22);
     assert(count == 2 && glyphs[0] == 0xfefb && glyphs[1] == 0xfefb);
     render("12:34", 132, 22);
@@ -101,6 +103,8 @@ int main(int argc, char **argv)
     assert(count == 9 && glyphs[0] == 'O' && glyphs[1] == 'K');
     render(font_str(STR_HOME_ID_SET_BUSY), 92, 20);
     assert(count == 4 && !strcmp(font_str(STR_HOME_ID_SET_BUSY), "Busy"));
+    render(font_str(STR_CALLING_UNAVAILABLE), 310, 36);
+    render(font_str(STR_CALLING_BACK), 90, 24);
     free(rom_base_addres);
     printf("PASS: %d Persian strings, ligatures, ROM fallback, digits and English switch\n", STR_TOTAL);
     return 0;

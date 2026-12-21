@@ -43,12 +43,12 @@ grep -q 'INTERCOM_BUSINESS_CALL' "$INTERCOM_C"
 grep -q 'INTERCOM_BUSINESS_READ_MONITOR_STATUS' "$INTERCOM_C"
 
 event_block="$(sed -n '/void intercom_event_detect(void)/,/^}/p' "$INTERCOM_C")"
-if ! grep -q 'if (Intercom.receive_cmd' <<<"$event_block"; then
+if ! grep -q 'Intercom.receive_cmd(' <<<"$event_block"; then
     echo "intercom_event_detect must still read CAN frames"
     exit 1
 fi
 
-receive_line="$(grep -n 'if (Intercom.receive_cmd' "$INTERCOM_C" | head -n1 | cut -d: -f1)"
+receive_line="$(grep -n 'Intercom.receive_cmd(' "$INTERCOM_C" | head -n1 | cut -d: -f1)"
 heartbeat_line="$(grep -n 'intercom_heartbeat_check();' "$INTERCOM_C" | head -n1 | cut -d: -f1)"
 if [[ -z "$receive_line" || -z "$heartbeat_line" || "$receive_line" -ge "$heartbeat_line" ]]; then
     echo "Receive processing must happen before heartbeat check"

@@ -82,6 +82,21 @@ typedef enum
 	HOME_READ_ERROR
 } HOME_READ_STATUS;
 
+// 呼叫页面的状态与公共监控通道独立，不能据此推断住户摘机。
+typedef enum
+{
+	CALL_IDLE,
+	CALL_QUEUED,
+	CALL_WAIT_ACK,
+	CALL_MATCHED,
+	CALL_ACTIVE,
+	CALL_END_CHECK,
+	CALL_UNAVAILABLE,
+	CALL_FINISHED
+} CALL_STATUS;
+
+extern CALL_STATUS intercom_call_poll(void);
+extern void intercom_call_cancel(void);
 extern HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4]);
 extern void intercom_home_read_cancel(void);
 extern void intercom_event_detect(void);

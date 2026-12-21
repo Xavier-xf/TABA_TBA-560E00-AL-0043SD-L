@@ -36,8 +36,9 @@ rg -q 'system_set_logo_refresh\(\);' "$layout_system_set"
 
 rg -q 'static void calling_text_area_clear\(void\)' "$layout_calling"
 rg -q 'calling_text_area_clear\(\);' "$layout_calling"
-rg -q 'sprintf\(string, "%s NO.%d \.\.\.", \(char \*\)font_str\(STR_CALLING_USER\), number\);' "$layout_calling"
-rg -q 'text_display\(&no_answer, font_str\(STR_CALLING_NO_ANSWER\)\);' "$layout_calling"
+rg -Fq 'snprintf(string, sizeof(string), "%s NO.%u ...", (char *)font_str(STR_CALLING_USER), number);' "$layout_calling"
+rg -Fq 'text_display(&notice, font_str(STR_CALLING_UNAVAILABLE));' "$layout_calling"
+rg -Fq 'text_display(&label, font_str(STR_CALLING_BACK));' "$layout_calling"
 
 actual_logo_sha256="$(sha256sum "$logo_resource" | awk '{print $1}')"
 [ "$actual_logo_sha256" = "$expected_logo_sha256" ]

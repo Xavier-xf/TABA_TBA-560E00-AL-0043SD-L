@@ -19,7 +19,7 @@ typedef enum
 	// -------------------------- 呼叫界面文字 --------------------------
 	STR_CALLING_USER,	   // Calling (正在呼叫用户)
 	STR_CALLING_GUARD,	   // Calling Guard ... (正在呼叫保安...)
-	STR_CALLING_NO_ANSWER, // No Answer (无人接听)
+	STR_CALLING_UNAVAILABLE, // 未确认呼叫，不能推断无人接听
 
 	// -------------------------- 密码界面文字 --------------------------
 	STR_PASSWORD_INPUT_PASSWORD,		   // PASSWORD: (密码:)
@@ -107,6 +107,7 @@ typedef enum
 	STR_BRANCH_READ_ERROR,
 	STR_BRANCH_RETRY,
 	STR_HOME_ID_SET_BUSY,
+	STR_CALLING_BACK,
 
 	STR_TOTAL // 字符串总数（用于数组边界）
 } STRING_ID;

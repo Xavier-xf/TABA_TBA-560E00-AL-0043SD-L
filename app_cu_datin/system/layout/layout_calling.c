@@ -2,6 +2,11 @@
 #include "rom.h"
 #include "layout_base.h"
 #include "string.h"
+#include <stdint.h>
+
+#define CALL_NOTICE_MS 2000u
+static bool notice_visible;
+static uint32_t notice_ms;
 
 /*********************************************************************************************************
  * 函 数 名 : calling_icon_display
@@ -13,6 +18,19 @@
 static void calling_icon_display(void)
 {
 	taba_btn_display();
+
+	// 沿用拨号页的 X 图标，文字和图标均放在底部 TABA 标志上方。
+	bool english = language_get() == language_english;
+	position key_pos = {{english ? 180 : 258, 145}, {42, 42}};
+	position label_pos = {{english ? 226 : 164, 145}, {90, 42}};
+	resource res = resource_get(ROM_R_IMG_CALL_PAGE_STAR_ICON_PNG);
+	icon key;
+	icon_init(&key, &key_pos, &res);
+	icon_display(&key);
+	text label;
+	text_init(&label, &label_pos, 24);
+	label.align = CENTER_MIDDLE;
+	text_display(&label, font_str(STR_CALLING_BACK));
 }
 
 /*************************************************************************
@@ -60,26 +78,26 @@ static void calling_ring_font_display(void)
 	{ /* 英语 */
 		position pos = {{110, 86}, {310, 50}};
 		text input_unit;
-		char string[20];
+		char string[48];
 
 		calling_text_area_clear();
-		sprintf(string, "%s NO.%d ...", (char *)font_str(STR_CALLING_USER), number);
+		snprintf(string, sizeof(string), "%s NO.%u ...", (char *)font_str(STR_CALLING_USER), number);
 		text_init(&input_unit, &pos, 36);
 		input_unit.align = LEFT_TOP;
 		text_display(&input_unit, string);
 	}
 	else
 	{ /* 波斯语 */
-		char arr[5] = {0};
-		sprintf(arr, "%d", number);
+		char arr[8] = {0};
+		snprintf(arr, sizeof(arr), "%u", number);
 		reverse(arr, arr + strlen(arr) - 1);
 
 		position pos = {{110, 86}, {310, 50}};
 		text input_unit;
-		char string[30];
+		char string[48];
 		calling_text_area_clear();
 		text_init(&input_unit, &pos, 36);
-		sprintf(string, "%s %s", (char *)font_str(STR_CALLING_USER), arr);
+		snprintf(string, sizeof(string), "%s %s", (char *)font_str(STR_CALLING_USER), arr);
 
 		text_display(&input_unit, string);
 	}
@@ -103,22 +121,14 @@ static void calling_guard_font_display(void)
 	text_display(&input_unit, font_str(STR_CALLING_GUARD));
 }
 
-/*********************************************************************************************************
- * 函 数 名 : no_answer_font_display
- * 功能说明 : 显示呼叫无应答的文字提示信息
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 先擦除原有显示区域（黑色背景），再居中显示无应答提示文字
- *********************************************************************************************************/
-static void no_answer_font_display(void)
+static void unavailable_font_display(void)
 {
 	position pos = {{95, 86}, {310, 50}};
-	text no_answer;
-
+	text notice;
 	calling_text_area_clear();
-	text_init(&no_answer, &pos, 36);
-	no_answer.align = CENTER_TOP;
-	text_display(&no_answer, font_str(STR_CALLING_NO_ANSWER));
+	text_init(&notice, &pos, 36);
+	notice.align = CENTER_TOP;
+	text_display(&notice, font_str(STR_CALLING_UNAVAILABLE));
 }
 
 /*********************************************************************************************************
@@ -147,149 +157,52 @@ static void layout_calling_init(void)
 {
 }
 
-/******************************* <修改内容> *******************************
- * 1.  @date   2022-08-18 1623
- *     @author xiaoele
- *     @brief  no_answer的显示时长，进入页面时将其置零
- ***************************************************************************/
-static unsigned int show_no_answer_count = 0; // 无应答提示显示计数
+static void calling_back(void)
+{
+	os_layout_goto(&layout_dial);
+}
 
-/******************************* <修改内容> *******************************
- * 1.  @date   2022-08-18 1624
- *     @author xiaoele
- *     @brief  呼叫的时长，进入页面时置零
- ***************************************************************************/
-static unsigned int calling_count = 0; // 呼叫等待应答计数
-
-/*************************************************************************
- * @brief  计时状态标志， 0-> 呼叫等待 1-> 无应答计时
- * @date   2022-08-18 20:46
- * @author xiaoele
- **************************************************************************/
-static unsigned short int count_flag = 0; // 计时状态标志位
-
-/*********************************************************************************************************
- * 函 数 名 : layout_calling_enter
- * 功能说明 : 进入通话布局时的初始化操作
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 重置计时标志和计数变量，初始化应答状态，显示控件并发起对讲呼叫
- *********************************************************************************************************/
 static void layout_calling_enter(void)
 {
-	LOG_WHITE(">>> enter layout calling \n\r");
-
-	/* 数据初始化 */
-	count_flag = 0;
-	calling_count = 0;
-	show_no_answer_count = 0;
-	CallingClass.answer_status = NORMAL;
-
+	// 呼叫页使用独立保护时间，不继承拨号页的 60 秒待机退出。
+	standby_timer_close();
+	notice_visible = false;
+	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, calling_back);
 	CallingClass.widget_show.icon();
 	CallingClass.widget_show.font();
-
 	Intercom.call();
 }
 
-/*********************************************************************************************************
- * 函 数 名 : layout_calling_quit
- * 功能说明 : 退出通话布局时的清理操作
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 重置单元号数组，清空呼叫计数和无应答显示计数，打印退出日志
- *********************************************************************************************************/
 static void layout_calling_quit(void)
 {
-	LOG_WHITE(">>> quit layout calling \n\r");
-
+	intercom_call_cancel();
 	dial_home_id_init();
-
-	calling_count = 0;
-	show_no_answer_count = 0;
 }
 
-/*********************************************************************************************************
- * 函 数 名 : calling_wait_ack
- * 功能说明 : 处理呼叫等待应答的计时逻辑
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 计数超过80时，根据对讲状态处理：非等待状态返回拨号布局，等待状态标记为无应答
- *********************************************************************************************************/
-static void calling_wait_ack(void)
-{
-	calling_count++;
-	if (calling_count > 80)
-	{
-		LOG_WHITE("Intercom status:%d   answer_status:%d\n\r", Intercom.status, CallingClass.answer_status);
-
-		if (Intercom.status != INT_WAIT_ACK)
-		{
-			LOG_WHITE("goto dial\n");
-			os_layout_goto(&layout_dial);
-		}
-		else
-		{
-			CallingClass.answer_status = NO_ANSWER; // 为了显示no anwser
-			Intercom.status = INT_IDLE;
-			count_flag = 1;
-		}
-	}
-}
-
-/*********************************************************************************************************
- * 函 数 名 : calling_no_answer_font_display
- * 功能说明 : 处理无应答提示的显示和计时逻辑
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 首次触发显示无应答文字，计数超过80时重置应答状态并返回拨号布局
- *********************************************************************************************************/
-static void calling_no_answer_font_display(void)
-{
-	if (CallingClass.answer_status == NO_ANSWER)
-	{
-		if (show_no_answer_count == 0)
-		{
-			LOG_WHITE("no answer\n");
-			no_answer_font_display();
-		}
-
-		/* 计时并返回 */
-		show_no_answer_count++;
-
-		if (80 < show_no_answer_count)
-		{
-			CallingClass.answer_status = ANSWER;
-			LOG_WHITE("goto dial\n");
-			os_layout_goto(&layout_dial);
-		}
-	}
-}
-
-/*********************************************************************************************************
- * 函 数 名 : layout_calling_timer
- * 功能说明 : 通话布局的定时器回调函数
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 根据计数标志位分别处理呼叫等待应答和无应答逻辑，每次执行休眠10ms
- *********************************************************************************************************/
 static void layout_calling_timer(void)
 {
-	if (count_flag == 0)
+	CALL_STATUS status = intercom_call_poll();
+	if (status == CALL_FINISHED)
 	{
-		calling_wait_ack();
+		calling_back();
+		return;
 	}
-	else
+	// 工作信号在响铃时就会出现。持续显示 Calling，不假定已接听。
+	if (status != CALL_UNAVAILABLE)
+		return;
+	if (!notice_visible)
 	{
-		calling_no_answer_font_display();
+		unavailable_font_display();
+		notice_ms = os_get_ms();
+		notice_visible = true;
 	}
-
-	usleep(10 * 1000);
+	else if ((uint32_t)os_get_ms() - notice_ms >= CALL_NOTICE_MS)
+		calling_back();
 }
 
 STR_CallingClass CallingClass = {
 	{calling_icon_display, calling_font_display, NULL, NULL, NULL},
-	CALL_USER,
-	ANSWER};
+	CALL_USER};
 
 layout layout_calling = {
 	.init = layout_calling_init,

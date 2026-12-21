@@ -17,7 +17,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		// layout calling font
 		{"Calling", "در حال تماس"},
 		{"Calling Guard ...", "در حال تماس با نگهبان ..."},
-		{"No Answer", "بدون پاسخ"},
+		{"Unavailable", "در دسترس نیست"},
 		// layout password font
 		{"Please Enter a %d-Digit Password:", "رمز عبور  ×%d"},
 		{"Enter Old %d-Digit Password:", "رمز قدیم وارد شود  ×%d"},
@@ -96,6 +96,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Read Error", "خطای خواندن"},
 		{"OK: Retry", "تلاش مجدد با OK"},
 		{"Busy", "مشغول"},
+		{"Back", "بازگشت"},
 };
 
 void *font_str(STRING_ID str_id)
