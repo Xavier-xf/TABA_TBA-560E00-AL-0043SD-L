@@ -1,4 +1,4 @@
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 1   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 1   
 
 
 C51 COMPILER V9.54, COMPILATION OF MODULE KEVIN_FUNCTION
@@ -62,7 +62,7 @@ line level    source
   52   1        HOME4_CALL_GPIO = LOW_LEVEL;
   53   1      }
   54          
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 2   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 2   
 
   55          
   56          
@@ -126,7 +126,7 @@ line level    source
  114          /***********************************************************************
  115          @Function:    关闭音视频通道
  116          @Input:       (HOME_ID)要关闭的音视频通道
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 3   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 3   
 
  117          @Output:      (void)
  118          @Description: 
@@ -190,7 +190,7 @@ line level    source
  176   1        //设置为强推挽模式
  177   1        //PORT_SetP1PushPull(BIT1|BIT3|BIT4|BIT5|BIT6|BIT7);
  178   1        PORT_SetP1PushPull(BIT1|BIT3);
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 4   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 4   
 
  179   1        PORT_SetP3PushPull(BIT3|BIT4|BIT5|BIT6|BIT7);  
  180   1        PORT_SetP4PushPull(BIT0|BIT1|BIT2);
@@ -254,7 +254,7 @@ line level    source
  238          static void reset_branch_rooms(void)
  239          {
  240   1          UserData.home_id_default[0] = 0;
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 5   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 5   
 
  241   1          UserData.home_id_default[1] = 0xFF;
  242   1          UserData.home_id_default[2] = 0;
@@ -318,7 +318,7 @@ line level    source
  300   1          if(base_address == BRANCH_UNSET) {
  301   2              if(cpu_count - dip_since < BRANCH_BOOT_STABLE_MS) {
  302   3                  return false;
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 6   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 6   
 
  303   3              }
  304   2              base_address = dip_switch_value;
@@ -382,7 +382,7 @@ line level    source
  362   1        {
  363   2          RI1 = 0;        //清除中断标志
  364   2          post_uart_rx_buf(S1BUF);
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 7   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 7   
 
  365   2        }
  366   1        _pop_(SFRPI);      //恢复SFRPI寄存器值
@@ -446,7 +446,7 @@ line level    source
  424   1        BOOL data1_null,data2_null,data3_null,data4_null;
  425   1        
  426   1        if(data1 != CMD_NULL){
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 8   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 8   
 
  427   2          length++;
  428   2          data1_null = false;
@@ -510,7 +510,7 @@ line level    source
  486                     return  1：接收的命令符合协议
  487          @Description: 将接收到的数据进行解码，判断符合协议后赋值给命令和数据
  488          @Author:      kevin
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 9   
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 9   
 
  489          @Date:        2021-09-04
  490          ***********************************************************************/
@@ -574,7 +574,7 @@ line level    source
  548   2            *data3 = temp_buf[3];
  549   2            *data4 = temp_buf[4];
  550   2            check = (length + *cmd + *data1 + *data2 + *data3 + *data4) & 0xFF;
-C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 14:41:18 PAGE 10  
+C51 COMPILER V9.54   KEVIN_FUNCTION                                                        12/18/2026 19:21:50 PAGE 10  
 
  551   2            break;
  552   2        }

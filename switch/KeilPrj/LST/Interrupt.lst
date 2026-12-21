@@ -1,4 +1,4 @@
-C51 COMPILER V9.54   INTERRUPT                                                             12/18/2026 14:41:18 PAGE 1   
+C51 COMPILER V9.54   INTERRUPT                                                             12/18/2026 19:21:50 PAGE 1   
 
 
 C51 COMPILER V9.54, COMPILATION OF MODULE INTERRUPT
@@ -62,7 +62,7 @@ line level    source
   52   1        
   53   1          SFRPI = sfrpi_backup;
   54   1      }
-C51 COMPILER V9.54   INTERRUPT                                                             12/18/2026 14:41:18 PAGE 2   
+C51 COMPILER V9.54   INTERRUPT                                                             12/18/2026 19:21:50 PAGE 2   
 
   55          
   56          
@@ -126,7 +126,7 @@ line level    source
  114   2        }
  115   1      
  116   1        for(id = TIMER0; id < TIMER_TOTAL; id++) 
-C51 COMPILER V9.54   INTERRUPT                                                             12/18/2026 14:41:18 PAGE 3   
+C51 COMPILER V9.54   INTERRUPT                                                             12/18/2026 19:21:50 PAGE 3   
 
  117   1        {        
  118   2              if(Timer[id].wCount != 0) 

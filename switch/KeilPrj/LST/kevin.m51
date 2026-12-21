@@ -1,4 +1,4 @@
-BL51 BANKED LINKER/LOCATER V6.22                                                        12/18/2026  14:41:19  PAGE 1
+BL51 BANKED LINKER/LOCATER V6.22                                                        12/18/2026  19:21:51  PAGE 1
 
 
 BL51 BANKED LINKER/LOCATER V6.22, INVOKED BY:
@@ -52,14 +52,14 @@ LINK MAP OF MODULE:  .\OBJ\kevin (MAIN)
             * * * * * * *  X D A T A   M E M O R Y  * * * * * * *
             XDATA   0000H     0156H     UNIT         ?XD?MSG_EVENT
             XDATA   0156H     00B3H     UNIT         ?XD?KEVIN_FUNCTION
-            XDATA   0209H     0029H     UNIT         _XDATA_GROUP_
-            XDATA   0232H     0020H     UNIT         ?XD?INTERRUPT
-            XDATA   0252H     0004H     UNIT         ?XD?RAND?RAND
-            XDATA   0256H     0002H     UNIT         ?XD?_DELAY_MS?INTERRUPT
+            XDATA   0209H     0028H     UNIT         _XDATA_GROUP_
+            XDATA   0231H     0020H     UNIT         ?XD?INTERRUPT
+            XDATA   0251H     0004H     UNIT         ?XD?RAND?RAND
+            XDATA   0255H     0002H     UNIT         ?XD?_DELAY_MS?INTERRUPT
 
             * * * * * * *   C O D E   M E M O R Y   * * * * * * *
             CODE    0000H     0003H     ABSOLUTE     
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 2
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 2
 
 
             CODE    0003H     0006H     UNIT         ?PR?INITINTERRUPT?MAIN
@@ -70,93 +70,94 @@ LINK MAP OF MODULE:  .\OBJ\kevin (MAIN)
             CODE    0073H     0003H     ABSOLUTE     
             CODE    0076H     032EH     UNIT         ?C?LIB_CODE
             CODE    03A4H     02C7H     UNIT         ?PR?_RECEIVE_CAN_CMD_DECODE?KEVIN_FUNCTION
-            CODE    066BH     0211H     UNIT         ?PR?_INTERCOM_RECEIVE_DIAL?MSG_EVENT
-            CODE    087CH     01FEH     UNIT         ?PR?_INTERCOM_RECEIVE_SET_HOME_ID?MSG_EVENT
-            CODE    0A7AH     018EH     UNIT         ?PR?_INTERCOM_SEND_HOME_ID?MSG_EVENT
-            CODE    0C08H     00F7H     UNIT         ?PR?_MSG_EVENT_GET?MSG_EVENT
-            CODE    0CFFH     00CCH     UNIT         ?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION
-            CODE    0DCBH     00C5H     UNIT         ?PR?LOAD_BRANCH_ROOMS?KEVIN_FUNCTION
-            CODE    0E90H     00C2H     UNIT         ?PR?UPDATE_BRANCH_TARGET?KEVIN_FUNCTION
-            CODE    0F52H     00B1H     UNIT         ?PR?_MSG_EVENT_POST?MSG_EVENT
-            CODE    1003H     00B1H     UNIT         ?PR?_MSG_EVENT_PROCESS?MSG_EVENT
-            CODE    10B4H     00B0H     UNIT         ?PR?SYS_TIMER_CHECK?INTERRUPT
-            CODE    1164H     00A5H     UNIT         ?PR?BRANCHER_LINK_STATUS_CHECK?MSG_EVENT
-            CODE    1209H     00A1H     UNIT         ?PR?SYS_INTERCOME_CHECK?MSG_EVENT
-            CODE    12AAH     0096H     UNIT         ?PR?INTERCOM_WAIT_ACK?MSG_EVENT
-            CODE    1340H     0094H     UNIT         ?PR?_CPU_COUNT_DIFF?MSG_EVENT
-            CODE    13D4H     0093H     UNIT         ?PR?SYS_UNLOCK_CHECK?MSG_EVENT
-            CODE    1467H     008CH     UNIT         ?C_C51STARTUP
-            CODE    14F3H     0089H     UNIT         ?PR?READ_DIP_SWITCH?KEVIN_FUNCTION
-            CODE    157CH     0082H     UNIT         ?C_INITSEG
-            CODE    15FEH     006DH     UNIT         ?PR?HOME_MONITOR_END_CHECK?MSG_EVENT
-            CODE    166BH     0068H     UNIT         ?PR?SYS_GET_HOOM_ID?MSG_EVENT
-            CODE    16D3H     005EH     UNIT         ?PR?SAVE_USER_DATA?KEVIN_FUNCTION
-            CODE    1731H     005DH     UNIT         ?PR?TIMER0_INT?INTERRUPT
-            CODE    178EH     005BH     UNIT         ?PR?_GET_UART_RX_BUF?KEVIN_FUNCTION
-            CODE    17E9H     0059H     UNIT         ?PR?INITPORT?KEVIN_FUNCTION
-            CODE    1842H     0056H     UNIT         ?PR?INT_UART1?KEVIN_FUNCTION
-            CODE    1898H     0055H     UNIT         ?PR?_GET_USER_DATA?KEVIN_FUNCTION
-            CODE    18EDH     0053H     UNIT         ?PR?_PROGRAM_RECORD?KEVIN_FUNCTION
-            CODE    1940H     0052H     UNIT         ?PR?SYSTEM_CPU_COUNT?INTERRUPT
-            CODE    1992H     004DH     UNIT         ?PR?RAND?RAND
-            CODE    19DFH     0046H     UNIT         ?PR?UNLOCK_DEBOUNCE_TIMEOUT?MSG_EVENT
-            CODE    1A25H     0044H     UNIT         ?PR?_SYS_MONITOR_START_PROCESS?MSG_EVENT
-            CODE    1A69H     0040H     UNIT         ?PR?INITUART1?MAIN
-            CODE    1AA9H     0034H     UNIT         ?PR?_CALL_HOME?KEVIN_FUNCTION
-            CODE    1ADDH     0033H     UNIT         ?PR?HOME2_MONITOR_CHECK?MSG_EVENT
-            CODE    1B10H     0033H     UNIT         ?PR?HOME3_MONITOR_CHECK?MSG_EVENT
-            CODE    1B43H     0033H     UNIT         ?PR?HOME4_MONITOR_CHECK?MSG_EVENT
-            CODE    1B76H     0032H     UNIT         ?PR?_SET_TIMER?INTERRUPT
-            CODE    1BA8H     0031H     UNIT         ?PR?INTERCOM_REFRESH_LINK_ONLINE?MSG_EVENT
-            CODE    1BD9H     0031H     UNIT         ?PR?SEND_MONITOR_STATUS?MSG_EVENT
-            CODE    1C0AH     0031H     UNIT         ?PR?HOME1_MONITOR_CHECK?MSG_EVENT
-            CODE    1C3BH     002AH     UNIT         ?PR?SYS_UNLOCK_START_PROCESS?MSG_EVENT
-            CODE    1C65H     0029H     UNIT         ?PR?SYS_UNLOCK_END_PROCESS?MSG_EVENT
-            CODE    1C8EH     0028H     UNIT         ?CO?MSG_EVENT
-            CODE    1CB6H     0028H     UNIT         ?PR?_DELAY_MS?INTERRUPT
-            CODE    1CDEH     0027H     UNIT         ?PR?_CLOSE_AUDIO_VIDEO_CH?KEVIN_FUNCTION
-            CODE    1D05H     0026H     UNIT         ?PR?INTERCOM_SEND_MONITOR_STATUS?MSG_EVENT
-            CODE    1D2BH     0025H     UNIT         ?PR?_IS_HOME_ID_SET?MSG_EVENT
-            CODE    1D50H     0024H     UNIT         ?PR?SYS_MONITOR_END_PROCESS?MSG_EVENT
-            CODE    1D74H     0023H     UNIT         ?PR?INITSYSTEM?MAIN
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 3
+            CODE    066BH     01FEH     UNIT         ?PR?_INTERCOM_RECEIVE_SET_HOME_ID?MSG_EVENT
+            CODE    0869H     0109H     UNIT         ?PR?_EFFECTIVE_ROOM?MSG_EVENT
+            CODE    0972H     00F7H     UNIT         ?PR?_MSG_EVENT_GET?MSG_EVENT
+            CODE    0A69H     00D2H     UNIT         ?PR?_INTERCOM_RECEIVE_DIAL?MSG_EVENT
+            CODE    0B3BH     00CCH     UNIT         ?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION
+            CODE    0C07H     00C5H     UNIT         ?PR?LOAD_BRANCH_ROOMS?KEVIN_FUNCTION
+            CODE    0CCCH     00C2H     UNIT         ?PR?UPDATE_BRANCH_TARGET?KEVIN_FUNCTION
+            CODE    0D8EH     00B1H     UNIT         ?PR?_MSG_EVENT_POST?MSG_EVENT
+            CODE    0E3FH     00B1H     UNIT         ?PR?_MSG_EVENT_PROCESS?MSG_EVENT
+            CODE    0EF0H     00B0H     UNIT         ?PR?SYS_TIMER_CHECK?INTERRUPT
+            CODE    0FA0H     00A5H     UNIT         ?PR?BRANCHER_LINK_STATUS_CHECK?MSG_EVENT
+            CODE    1045H     00A1H     UNIT         ?PR?SYS_INTERCOME_CHECK?MSG_EVENT
+            CODE    10E6H     0096H     UNIT         ?PR?INTERCOM_WAIT_ACK?MSG_EVENT
+            CODE    117CH     0094H     UNIT         ?PR?_CPU_COUNT_DIFF?MSG_EVENT
+            CODE    1210H     0093H     UNIT         ?PR?SYS_UNLOCK_CHECK?MSG_EVENT
+            CODE    12A3H     008CH     UNIT         ?C_C51STARTUP
+            CODE    132FH     0089H     UNIT         ?PR?READ_DIP_SWITCH?KEVIN_FUNCTION
+            CODE    13B8H     0082H     UNIT         ?C_INITSEG
+            CODE    143AH     006DH     UNIT         ?PR?HOME_MONITOR_END_CHECK?MSG_EVENT
+            CODE    14A7H     0068H     UNIT         ?PR?SYS_GET_HOOM_ID?MSG_EVENT
+            CODE    150FH     005EH     UNIT         ?PR?SAVE_USER_DATA?KEVIN_FUNCTION
+            CODE    156DH     005DH     UNIT         ?PR?TIMER0_INT?INTERRUPT
+            CODE    15CAH     005BH     UNIT         ?PR?_GET_UART_RX_BUF?KEVIN_FUNCTION
+            CODE    1625H     0059H     UNIT         ?PR?INITPORT?KEVIN_FUNCTION
+            CODE    167EH     0056H     UNIT         ?PR?INT_UART1?KEVIN_FUNCTION
+            CODE    16D4H     0055H     UNIT         ?PR?_GET_USER_DATA?KEVIN_FUNCTION
+            CODE    1729H     0053H     UNIT         ?PR?_INTERCOM_SEND_HOME_ID?MSG_EVENT
+            CODE    177CH     0053H     UNIT         ?PR?_PROGRAM_RECORD?KEVIN_FUNCTION
+            CODE    17CFH     0052H     UNIT         ?PR?SYSTEM_CPU_COUNT?INTERRUPT
+            CODE    1821H     004DH     UNIT         ?PR?RAND?RAND
+            CODE    186EH     0046H     UNIT         ?PR?UNLOCK_DEBOUNCE_TIMEOUT?MSG_EVENT
+            CODE    18B4H     0044H     UNIT         ?PR?_SYS_MONITOR_START_PROCESS?MSG_EVENT
+            CODE    18F8H     0040H     UNIT         ?PR?INITUART1?MAIN
+            CODE    1938H     003FH     UNIT         ?PR?SEND_MONITOR_STATUS?MSG_EVENT
+            CODE    1977H     0034H     UNIT         ?PR?_CALL_HOME?KEVIN_FUNCTION
+            CODE    19ABH     0033H     UNIT         ?PR?HOME2_MONITOR_CHECK?MSG_EVENT
+            CODE    19DEH     0033H     UNIT         ?PR?HOME3_MONITOR_CHECK?MSG_EVENT
+            CODE    1A11H     0033H     UNIT         ?PR?HOME4_MONITOR_CHECK?MSG_EVENT
+            CODE    1A44H     0032H     UNIT         ?PR?_SET_TIMER?INTERRUPT
+            CODE    1A76H     0031H     UNIT         ?PR?INTERCOM_REFRESH_LINK_ONLINE?MSG_EVENT
+            CODE    1AA7H     0031H     UNIT         ?PR?HOME1_MONITOR_CHECK?MSG_EVENT
+            CODE    1AD8H     002AH     UNIT         ?PR?SYS_UNLOCK_START_PROCESS?MSG_EVENT
+            CODE    1B02H     0029H     UNIT         ?PR?SYS_UNLOCK_END_PROCESS?MSG_EVENT
+            CODE    1B2BH     0028H     UNIT         ?CO?MSG_EVENT
+            CODE    1B53H     0028H     UNIT         ?PR?_DELAY_MS?INTERRUPT
+            CODE    1B7BH     0027H     UNIT         ?PR?_CLOSE_AUDIO_VIDEO_CH?KEVIN_FUNCTION
+            CODE    1BA2H     0026H     UNIT         ?PR?INTERCOM_SEND_MONITOR_STATUS?MSG_EVENT
+            CODE    1BC8H     0025H     UNIT         ?PR?_IS_HOME_ID_SET?MSG_EVENT
+            CODE    1BEDH     0024H     UNIT         ?PR?SYS_MONITOR_END_PROCESS?MSG_EVENT
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 3
 
 
-            CODE    1D97H     0023H     UNIT         ?PR?_GET_RAND_DATA?MSG_EVENT
-            CODE    1DBAH     0022H     UNIT         ?PR?_TIMER0_INTERRUPT_ENABLE?INTERRUPT
-            CODE    1DDCH     0020H     UNIT         ?PR?PROGRAM_BRANCH_ADDRESS?KEVIN_FUNCTION
-            CODE    1DFCH     001EH     UNIT         ?PR?_DELAYXMS?MAIN
-            CODE    1E1AH     001DH     UNIT         ?PR?MSG_RUN?MSG_EVENT
-            CODE    1E37H     001DH     UNIT         ?PR?USER_DATA_INIT?KEVIN_FUNCTION
-            CODE    1E54H     001BH     UNIT         ?PR?_OPEN_AUDIO_VIDEO_CH?KEVIN_FUNCTION
-            CODE    1E6FH     001BH     UNIT         ?PR?GET_UART_TX_BUF?KEVIN_FUNCTION
-            CODE    1E8AH     001AH     UNIT         ?PR?_IAP_PROGRAM?DRV_IAP
-            CODE    1EA4H     0019H     UNIT         ?PR?_POST_UART_RX_BUF?KEVIN_FUNCTION
-            CODE    1EBDH     0019H     UNIT         ?PR?_POST_UART_TX_BUF?KEVIN_FUNCTION
-            CODE    1ED6H     0018H     UNIT         ?PR?SYS_EVENT_CHECK?MSG_EVENT
-            CODE    1EEEH     0018H     UNIT         ?PR?_REVERSE_BITS?KEVIN_FUNCTION
-            CODE    1F06H     0018H     UNIT         ?PR?_PAGEP_WRITE?DRV_IAP
-            CODE    1F1EH     0018H     UNIT         ?PR?_IAP_READ?DRV_IAP
-            CODE    1F36H     0017H     UNIT         ?PR?_SYS_TIMER_PROCESS?INTERRUPT
-            CODE    1F4DH     0016H     UNIT         ?PR?SET_TIMER_INIT?INTERRUPT
-            CODE    1F63H     0016H     UNIT         ?PR?_PAGEP_READ?DRV_IAP
-            CODE    1F79H     0016H     UNIT         ?PR?_IAP_ERASE?DRV_IAP
-            CODE    1F8FH     0014H     UNIT         ?PR?INTERCOM_UNLOCK_CHECK?MSG_EVENT
-            CODE    1FA3H     0014H     UNIT         ?PR?INTERCOM_MONITOR_CHECK?MSG_EVENT
-            CODE    1FB7H     0014H     UNIT         ?PR?_CHECK_HOME_MONITOR_SENT_RESET?MSG_EVENT
-            CODE    1FCBH     0013H     UNIT         ?PR?_KILL_TIMER?INTERRUPT
-            CODE    1FDEH     0011H     UNIT         ?PR?LED_BLINK?MAIN
-            CODE    1FEFH     0011H     UNIT         ?PR?CLOSE_ALL_CALL_HOME?KEVIN_FUNCTION
-            CODE    2000H     0011H     UNIT         ?PR?_UART1SENDBYTE?KEVIN_FUNCTION
-            CODE    2011H     000FH     UNIT         ?PR?_DELAYXUS?MAIN
-            CODE    2020H     000FH     UNIT         ?PR?SYS_MONITOR_CHECK?MSG_EVENT
-            CODE    202FH     000AH     UNIT         ?PR?_INTERCOM_RECEIVE_ACK?MSG_EVENT
-            CODE    2039H     0006H     UNIT         ?PR?_SYS_OPEN_AUDIO_VIDEO_PROCESS?MSG_EVENT
-            CODE    203FH     0006H     UNIT         ?PR?_SYS_CLOSE_AUDIO_VIDEO_PROCESS?MSG_EVENT
-            CODE    2045H     0005H     UNIT         ?CO?INTERRUPT
-            CODE    204AH     0004H     UNIT         ?PR?INITCLOCK?MAIN
-            CODE    204EH     0003H     UNIT         ?PR?INTERCOM_RECEIVE_HEARTBEAT?MSG_EVENT
-            CODE    2051H     0003H     UNIT         ?PR?_SYS_CALL_PROCESS?MSG_EVENT
+            CODE    1C11H     0023H     UNIT         ?PR?INITSYSTEM?MAIN
+            CODE    1C34H     0023H     UNIT         ?PR?_GET_RAND_DATA?MSG_EVENT
+            CODE    1C57H     0022H     UNIT         ?PR?_TIMER0_INTERRUPT_ENABLE?INTERRUPT
+            CODE    1C79H     0020H     UNIT         ?PR?PROGRAM_BRANCH_ADDRESS?KEVIN_FUNCTION
+            CODE    1C99H     001EH     UNIT         ?PR?_DELAYXMS?MAIN
+            CODE    1CB7H     001DH     UNIT         ?PR?MSG_RUN?MSG_EVENT
+            CODE    1CD4H     001DH     UNIT         ?PR?USER_DATA_INIT?KEVIN_FUNCTION
+            CODE    1CF1H     001BH     UNIT         ?PR?_OPEN_AUDIO_VIDEO_CH?KEVIN_FUNCTION
+            CODE    1D0CH     001BH     UNIT         ?PR?GET_UART_TX_BUF?KEVIN_FUNCTION
+            CODE    1D27H     001AH     UNIT         ?PR?_IAP_PROGRAM?DRV_IAP
+            CODE    1D41H     0019H     UNIT         ?PR?_POST_UART_RX_BUF?KEVIN_FUNCTION
+            CODE    1D5AH     0019H     UNIT         ?PR?_POST_UART_TX_BUF?KEVIN_FUNCTION
+            CODE    1D73H     0018H     UNIT         ?PR?SYS_EVENT_CHECK?MSG_EVENT
+            CODE    1D8BH     0018H     UNIT         ?PR?_REVERSE_BITS?KEVIN_FUNCTION
+            CODE    1DA3H     0018H     UNIT         ?PR?_PAGEP_WRITE?DRV_IAP
+            CODE    1DBBH     0018H     UNIT         ?PR?_IAP_READ?DRV_IAP
+            CODE    1DD3H     0017H     UNIT         ?PR?_SYS_TIMER_PROCESS?INTERRUPT
+            CODE    1DEAH     0016H     UNIT         ?PR?SET_TIMER_INIT?INTERRUPT
+            CODE    1E00H     0016H     UNIT         ?PR?_PAGEP_READ?DRV_IAP
+            CODE    1E16H     0016H     UNIT         ?PR?_IAP_ERASE?DRV_IAP
+            CODE    1E2CH     0014H     UNIT         ?PR?INTERCOM_UNLOCK_CHECK?MSG_EVENT
+            CODE    1E40H     0014H     UNIT         ?PR?INTERCOM_MONITOR_CHECK?MSG_EVENT
+            CODE    1E54H     0014H     UNIT         ?PR?_CHECK_HOME_MONITOR_SENT_RESET?MSG_EVENT
+            CODE    1E68H     0013H     UNIT         ?PR?_KILL_TIMER?INTERRUPT
+            CODE    1E7BH     0011H     UNIT         ?PR?LED_BLINK?MAIN
+            CODE    1E8CH     0011H     UNIT         ?PR?CLOSE_ALL_CALL_HOME?KEVIN_FUNCTION
+            CODE    1E9DH     0011H     UNIT         ?PR?_UART1SENDBYTE?KEVIN_FUNCTION
+            CODE    1EAEH     000FH     UNIT         ?PR?_DELAYXUS?MAIN
+            CODE    1EBDH     000FH     UNIT         ?PR?SYS_MONITOR_CHECK?MSG_EVENT
+            CODE    1ECCH     000AH     UNIT         ?PR?_INTERCOM_RECEIVE_ACK?MSG_EVENT
+            CODE    1ED6H     0006H     UNIT         ?PR?_SYS_OPEN_AUDIO_VIDEO_PROCESS?MSG_EVENT
+            CODE    1EDCH     0006H     UNIT         ?PR?_SYS_CLOSE_AUDIO_VIDEO_PROCESS?MSG_EVENT
+            CODE    1EE2H     0005H     UNIT         ?CO?INTERRUPT
+            CODE    1EE7H     0004H     UNIT         ?PR?INITCLOCK?MAIN
+            CODE    1EEBH     0003H     UNIT         ?PR?INTERCOM_RECEIVE_HEARTBEAT?MSG_EVENT
+            CODE    1EEEH     0003H     UNIT         ?PR?_SYS_CALL_PROCESS?MSG_EVENT
 
 
 
@@ -178,10 +179,10 @@ SEGMENT                                            XDATA_GROUP
 
 ?PR?MAIN?MAIN                                    -----    -----
   +--> ?PR?INITSYSTEM?MAIN
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 4
+
+
   +--> ?PR?MSG_RUN?MSG_EVENT
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 4
-
-
 
 ?PR?INITSYSTEM?MAIN                              -----    -----
   +--> ?PR?INITCLOCK?MAIN
@@ -238,10 +239,10 @@ SEGMENT                                            XDATA_GROUP
 
 ?PR?SAVE_USER_DATA?KEVIN_FUNCTION                0219H    0001H
   +--> ?PR?_PAGEP_READ?DRV_IAP
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 5
+
+
   +--> ?PR?_PAGEP_WRITE?DRV_IAP
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 5
-
-
   +--> ?PR?_IAP_ERASE?DRV_IAP
   +--> ?PR?_PROGRAM_RECORD?KEVIN_FUNCTION
   +--> ?PR?PROGRAM_BRANCH_ADDRESS?KEVIN_FUNC...
@@ -271,37 +272,40 @@ SEGMENT                                            XDATA_GROUP
 ?PR?_DELAYXMS?MAIN                               -----    -----
   +--> ?PR?_DELAYXUS?MAIN
 
-?PR?_INTERCOM_RECEIVE_DIAL?MSG_EVENT             0213H    0015H
+?PR?_INTERCOM_RECEIVE_DIAL?MSG_EVENT             0213H    000CH
   +--> ?CO?MSG_EVENT
-  +--> ?PR?_IS_HOME_ID_SET?MSG_EVENT
+  +--> ?PR?_EFFECTIVE_ROOM?MSG_EVENT
   +--> ?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION
   +--> ?PR?_MSG_EVENT_POST?MSG_EVENT
 
-?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION          0228H    000AH
+?PR?_EFFECTIVE_ROOM?MSG_EVENT                    021FH    0004H
+  +--> ?PR?_IS_HOME_ID_SET?MSG_EVENT
+
+?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION          021FH    000AH
   +--> ?PR?_UART1SENDBYTE?KEVIN_FUNCTION
 
 ?PR?_UART1SENDBYTE?KEVIN_FUNCTION                -----    -----
   +--> ?PR?_POST_UART_TX_BUF?KEVIN_FUNCTION
 
-?PR?_MSG_EVENT_POST?MSG_EVENT                    0228H    0003H
+?PR?_MSG_EVENT_POST?MSG_EVENT                    021FH    0003H
 
 ?PR?_INTERCOM_RECEIVE_SET_HOME_ID?MSG...         0213H    0006H
   +--> ?PR?SAVE_USER_DATA?KEVIN_FUNCTION
   +--> ?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION
 
-?PR?_INTERCOM_SEND_HOME_ID?MSG_EVENT             0213H    000AH
-  +--> ?PR?_IS_HOME_ID_SET?MSG_EVENT
+?PR?_INTERCOM_SEND_HOME_ID?MSG_EVENT             0213H    0003H
+  +--> ?PR?_EFFECTIVE_ROOM?MSG_EVENT
   +--> ?PR?_SEND_CAN_CMD_ENCODE?KEVIN_FUNCTION
 
 ?PR?INTERCOM_SEND_MONITOR_STATUS?MSG_...         0213H    0001H
   +--> ?PR?_GET_RAND_DATA?MSG_EVENT
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 6
+
+
   +--> ?PR?SEND_MONITOR_STATUS?MSG_EVENT
   +--> ?PR?_SET_TIMER?INTERRUPT
 
 ?PR?_GET_RAND_DATA?MSG_EVENT                     0215H    0001H
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 6
-
-
   +--> ?PR?RAND?RAND
 
 ?PR?SEND_MONITOR_STATUS?MSG_EVENT                0214H    0001H
@@ -355,13 +359,13 @@ SEGMENT                                            XDATA_GROUP
 
 ?PR?HOME_MONITOR_END_CHECK?MSG_EVENT             020EH    0005H
   +--> ?CO?MSG_EVENT
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 7
+
+
   +--> ?PR?_MSG_EVENT_POST?MSG_EVENT
 
 ?PR?SYS_TIMER_CHECK?INTERRUPT                    020EH    0006H
   +--> ?CO?INTERRUPT
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 7
-
-
   +--> ?PR?SYSTEM_CPU_COUNT?INTERRUPT
   +--> ?PR?_MSG_EVENT_POST?MSG_EVENT
 
@@ -415,11 +419,11 @@ SEGMENT                                            XDATA_GROUP
   +--> ?PR?_SET_TIMER?INTERRUPT
 
 ?PR?_SYS_OPEN_AUDIO_VIDEO_PROCESS?MSG...         0211H    0001H
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 8
+
+
 
 ?PR?_SYS_CLOSE_AUDIO_VIDEO_PROCESS?MS...         0211H    0001H
-
-
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 8
 
 
 
@@ -440,7 +444,7 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00E8H         PUBLIC        P4
   D:00F8H         PUBLIC        P5
   D:00ADH         PUBLIC        EIE1
-  C:204AH         PUBLIC        InitClock
+  C:1EE7H         PUBLIC        InitClock
   D:00F8H         PUBLIC        P6
   D:00E1H         PUBLIC        WDTCR
   D:00ACH         PUBLIC        SFRPI
@@ -449,14 +453,14 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00A8H         PUBLIC        IE
   D:00B8H         PUBLIC        IP0L
   B:0098H.4       PUBLIC        REN1
-  C:1D74H         PUBLIC        InitSystem
+  C:1C11H         PUBLIC        InitSystem
   D:00C7H         PUBLIC        CKCON0
   D:00D8H         PUBLIC        CCON
   C:006DH         PUBLIC        main
-  C:1FDEH         PUBLIC        led_blink
-  C:1DFCH         PUBLIC        _DelayXms
+  C:1E7BH         PUBLIC        led_blink
+  C:1C99H         PUBLIC        _DelayXms
   B:0090H.1       PUBLIC        P11
-  C:2018H         PUBLIC        _DelayXus
+  C:1EB5H         PUBLIC        _DelayXus
   D:0088H         PUBLIC        TCON
   D:00F0H         PUBLIC        B
   D:00E0H         PUBLIC        ACC
@@ -464,7 +468,7 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:009BH         PUBLIC        S1BRC
   D:0098H         PUBLIC        S0CON
   D:0098H         PUBLIC        S1CON
-  C:1A69H         PUBLIC        InitUart1
+  C:18F8H         PUBLIC        InitUart1
   D:0098H         PUBLIC        S2CON
   D:00C8H         PUBLIC        T2CON
   D:0098H         PUBLIC        S3CON
@@ -475,87 +479,87 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00C8H         PUBLIC        T6CON
   D:009AH         PUBLIC        S1BRT
   D:00D0H         PUBLIC        PSW
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 9
+
+
   D:00A4H         PUBLIC        AUXR9
   -------         PROC          L?0014
   -------         ENDPROC       L?0014
   -------         PROC          _DELAYXUS
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 9
-
-
   D:0007H         SYMBOL        xUs
-  C:2018H         LINE#         54
-  C:2018H         LINE#         55
-  C:2018H         LINE#         56
-  C:201BH         LINE#         57
-  C:201BH         LINE#         59
-  C:201CH         LINE#         96
-  C:201DH         LINE#         97
-  C:201FH         LINE#         98
+  C:1EB5H         LINE#         54
+  C:1EB5H         LINE#         55
+  C:1EB5H         LINE#         56
+  C:1EB8H         LINE#         57
+  C:1EB8H         LINE#         59
+  C:1EB9H         LINE#         96
+  C:1EBAH         LINE#         97
+  C:1EBCH         LINE#         98
   -------         ENDPROC       _DELAYXUS
   -------         PROC          INITCLOCK
-  C:204AH         LINE#         106
-  C:204AH         LINE#         107
-  C:204AH         LINE#         122
-  C:204DH         LINE#         239
+  C:1EE7H         LINE#         106
+  C:1EE7H         LINE#         107
+  C:1EE7H         LINE#         122
+  C:1EEAH         LINE#         239
   -------         ENDPROC       INITCLOCK
   -------         PROC          _DELAYXMS
   D:0004H         SYMBOL        xMs
-  C:1DFCH         LINE#         248
-  C:1E00H         LINE#         249
-  C:1E00H         LINE#         250
-  C:1E04H         LINE#         251
-  C:1E04H         LINE#         252
-  C:1E07H         LINE#         253
-  C:1E07H         LINE#         254
-  C:1E0AH         LINE#         255
-  C:1E0AH         LINE#         256
-  C:1E0DH         LINE#         257
-  C:1E12H         LINE#         258
-  C:1E17H         LINE#         259
-  C:1E19H         LINE#         260
+  C:1C99H         LINE#         248
+  C:1C9DH         LINE#         249
+  C:1C9DH         LINE#         250
+  C:1CA1H         LINE#         251
+  C:1CA1H         LINE#         252
+  C:1CA4H         LINE#         253
+  C:1CA4H         LINE#         254
+  C:1CA7H         LINE#         255
+  C:1CA7H         LINE#         256
+  C:1CAAH         LINE#         257
+  C:1CAFH         LINE#         258
+  C:1CB4H         LINE#         259
+  C:1CB6H         LINE#         260
   -------         ENDPROC       _DELAYXMS
   -------         PROC          LED_BLINK
-  C:1FDEH         LINE#         263
-  C:1FDEH         LINE#         264
-  C:1FDEH         LINE#         265
-  C:1FE0H         LINE#         266
+  C:1E7BH         LINE#         263
+  C:1E7BH         LINE#         264
+  C:1E7BH         LINE#         265
+  C:1E7DH         LINE#         266
   -------         ENDPROC       LED_BLINK
   -------         PROC          INITUART1
-  C:1A69H         LINE#         275
-  C:1A69H         LINE#         276
-  C:1A69H         LINE#         277
-  C:1A76H         LINE#         279
-  C:1A7EH         LINE#         280
-  C:1A86H         LINE#         281
-  C:1A8EH         LINE#         282
-  C:1A95H         LINE#         283
-  C:1A9DH         LINE#         285
-  C:1AA8H         LINE#         287
+  C:18F8H         LINE#         275
+  C:18F8H         LINE#         276
+  C:18F8H         LINE#         277
+  C:1905H         LINE#         279
+  C:190DH         LINE#         280
+  C:1915H         LINE#         281
+  C:191DH         LINE#         282
+  C:1924H         LINE#         283
+  C:192CH         LINE#         285
+  C:1937H         LINE#         287
   -------         ENDPROC       INITUART1
   -------         PROC          INITINTERRUPT
   C:0003H         LINE#         296
   C:0003H         LINE#         297
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 10
+
+
   C:0003H         LINE#         298
   C:0006H         LINE#         299
   C:0008H         LINE#         300
   -------         ENDPROC       INITINTERRUPT
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 10
-
-
   -------         PROC          INITSYSTEM
-  C:1D74H         LINE#         310
-  C:1D74H         LINE#         311
-  C:1D74H         LINE#         312
-  C:1D77H         LINE#         313
-  C:1D7AH         LINE#         314
-  C:1D7DH         LINE#         315
-  C:1D80H         LINE#         317
-  C:1D82H         LINE#         318
-  C:1D85H         LINE#         319
-  C:1D88H         LINE#         320
-  C:1D8BH         LINE#         321
-  C:1D93H         LINE#         322
-  C:1D96H         LINE#         323
+  C:1C11H         LINE#         310
+  C:1C11H         LINE#         311
+  C:1C11H         LINE#         312
+  C:1C14H         LINE#         313
+  C:1C17H         LINE#         314
+  C:1C1AH         LINE#         315
+  C:1C1DH         LINE#         317
+  C:1C1FH         LINE#         318
+  C:1C22H         LINE#         319
+  C:1C25H         LINE#         320
+  C:1C28H         LINE#         321
+  C:1C30H         LINE#         322
+  C:1C33H         LINE#         323
   -------         ENDPROC       INITSYSTEM
   -------         PROC          MAIN
   C:006DH         LINE#         325
@@ -568,7 +572,7 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         MODULE        MSG_EVENT
   C:0000H         SYMBOL        _ICE_DUMMY_
   D:0080H         PUBLIC        P0
-  C:1E1AH         PUBLIC        msg_run
+  C:1CB7H         PUBLIC        msg_run
   D:0090H         PUBLIC        P1
   D:00A0H         PUBLIC        P2
   D:00C0H         PUBLIC        XICON
@@ -582,69 +586,70 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   X:0004H         SYMBOL        EventQueueIndex
   X:0006H         SYMBOL        EventQueue
   D:00A8H         PUBLIC        IE
-  C:12AAH         SYMBOL        intercom_wait_ack
-  C:15FEH         SYMBOL        home_monitor_end_check
+  C:10E6H         SYMBOL        intercom_wait_ack
+  C:143AH         SYMBOL        home_monitor_end_check
   D:00B8H         PUBLIC        IP0L
-  C:087CH         SYMBOL        _intercom_receive_set_home_id
-  C:1FB7H         SYMBOL        _check_home_monitor_sent_reset
-  C:1BD9H         SYMBOL        send_monitor_status
+  C:066BH         SYMBOL        _intercom_receive_set_home_id
+  C:1E54H         SYMBOL        _check_home_monitor_sent_reset
+  C:1938H         SYMBOL        send_monitor_status
   D:00D8H         PUBLIC        CCON
   X:0146H         SYMBOL        EventQueueCont
-  C:19DFH         SYMBOL        unlock_debounce_timeout
-  C:1C0AH         SYMBOL        home1_monitor_check
-  C:066BH         SYMBOL        _intercom_receive_dial
-  C:1ADDH         SYMBOL        home2_monitor_check
-  C:1B10H         SYMBOL        home3_monitor_check
-  C:0A7AH         SYMBOL        _intercom_send_home_id
-  C:1B43H         SYMBOL        home4_monitor_check
-  C:203FH         SYMBOL        _sys_close_audio_video_process
-  C:2020H         SYMBOL        sys_monitor_check
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 11
+  C:186EH         SYMBOL        unlock_debounce_timeout
+  C:1AA7H         SYMBOL        home1_monitor_check
+  C:0A69H         SYMBOL        _intercom_receive_dial
+  C:19ABH         SYMBOL        home2_monitor_check
+  C:19DEH         SYMBOL        home3_monitor_check
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 11
 
 
+  C:1729H         SYMBOL        _intercom_send_home_id
+  C:1A11H         SYMBOL        home4_monitor_check
+  C:1EDCH         SYMBOL        _sys_close_audio_video_process
+  C:1EBDH         SYMBOL        sys_monitor_check
   B:0080H.1       PUBLIC        P01
   B:0090H.1       PUBLIC        P11
-  C:1003H         SYMBOL        _msg_event_process
-  C:13D4H         SYMBOL        sys_unlock_check
+  C:0E3FH         SYMBOL        _msg_event_process
+  C:1210H         SYMBOL        sys_unlock_check
   B:00B0H.2       PUBLIC        P32
   B:00A0H.3       PUBLIC        P23
   D:0088H         PUBLIC        TCON
-  C:1FA3H         SYMBOL        intercom_monitor_check
-  C:1BA8H         SYMBOL        intercom_refresh_link_online
+  C:1E40H         SYMBOL        intercom_monitor_check
+  C:1A76H         SYMBOL        intercom_refresh_link_online
   X:0148H         SYMBOL        home_monitor_sent
   B:00A0H.5       PUBLIC        P25
   B:00A0H.6       PUBLIC        P26
-  C:1F8FH         SYMBOL        intercom_unlock_check
+  C:1E2CH         SYMBOL        intercom_unlock_check
   B:00A0H.7       PUBLIC        P27
-  C:202FH         SYMBOL        _intercom_receive_ack
+  C:1ECCH         SYMBOL        _intercom_receive_ack
   D:00F0H         PUBLIC        B
   X:014DH         SYMBOL        send_status_count
-  C:1C8EH         SYMBOL        _?ix1000
-  C:2051H         SYMBOL        _sys_call_process
-  C:1C93H         SYMBOL        _?ix1001
-  C:1A25H         SYMBOL        _sys_monitor_start_process
-  C:1C98H         SYMBOL        _?ix1002
-  C:1D2BH         SYMBOL        _is_home_id_set
+  C:1B2BH         SYMBOL        _?ix1000
+  C:1EEEH         SYMBOL        _sys_call_process
+  C:1B30H         SYMBOL        _?ix1001
+  C:18B4H         SYMBOL        _sys_monitor_start_process
+  C:1B35H         SYMBOL        _?ix1002
+  C:1BC8H         SYMBOL        _is_home_id_set
   X:014EH         SYMBOL        brancher_link_online
-  C:1C9DH         SYMBOL        _?ix1003
-  C:1D97H         SYMBOL        _get_rand_data
-  C:1164H         SYMBOL        brancher_link_status_check
-  C:204EH         SYMBOL        intercom_receive_heartbeat
-  C:166BH         SYMBOL        sys_get_hoom_id
-  C:1CA2H         SYMBOL        _?ix1004
+  C:1B3AH         SYMBOL        _?ix1003
+  C:1C34H         SYMBOL        _get_rand_data
+  C:0FA0H         SYMBOL        brancher_link_status_check
+  C:1EEBH         SYMBOL        intercom_receive_heartbeat
+  C:14A7H         SYMBOL        sys_get_hoom_id
+  C:1B3FH         SYMBOL        _?ix1004
   X:014FH         SYMBOL        debounce_flag
   D:00E0H         PUBLIC        ACC
-  C:1C3BH         SYMBOL        sys_unlock_start_process
-  C:1ED6H         SYMBOL        sys_event_check
-  C:1CA7H         SYMBOL        _?ix1005
-  C:1CACH         SYMBOL        _?ix1006
-  C:1CB1H         SYMBOL        _?ix1007
-  C:2039H         SYMBOL        _sys_open_audio_video_process
-  C:1D50H         SYMBOL        sys_monitor_end_process
-  C:1C65H         SYMBOL        sys_unlock_end_process
+  C:1AD8H         SYMBOL        sys_unlock_start_process
+  C:1D73H         SYMBOL        sys_event_check
+  C:1B44H         SYMBOL        _?ix1005
+  C:1B49H         SYMBOL        _?ix1006
+  C:1B4EH         SYMBOL        _?ix1007
+  C:1ED6H         SYMBOL        _sys_open_audio_video_process
+  C:1BEDH         SYMBOL        sys_monitor_end_process
+  C:1B02H         SYMBOL        sys_unlock_end_process
   X:0150H         SYMBOL        debounce_timer
   X:0151H         SYMBOL        pre_status
-  C:135FH         SYMBOL        _cpu_count_diff
+  C:119BH         SYMBOL        _cpu_count_diff
+  C:0869H         SYMBOL        _effective_room
   D:0098H         PUBLIC        S0CON
   D:0098H         PUBLIC        S1CON
   D:0098H         PUBLIC        S2CON
@@ -652,122 +657,150 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:0098H         PUBLIC        S3CON
   D:00C8H         PUBLIC        T3CON
   D:00C8H         PUBLIC        T4CON
-  C:1D05H         SYMBOL        intercom_send_monitor_status
+  C:1BA2H         SYMBOL        intercom_send_monitor_status
   D:00C8H         PUBLIC        T5CON
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 12
+
+
   D:00C8H         PUBLIC        T6CON
-  C:1209H         SYMBOL        sys_intercome_check
-  C:0C08H         SYMBOL        _msg_event_get
-  C:0F52H         PUBLIC        _msg_event_post
+  C:1045H         SYMBOL        sys_intercome_check
+  C:0972H         SYMBOL        _msg_event_get
+  C:0D8EH         PUBLIC        _msg_event_post
   X:0152H         SYMBOL        last_led_blink_cpu_count
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 12
-
-
   D:00D0H         PUBLIC        PSW
-  -------         PROC          L?0176
-  -------         ENDPROC       L?0176
+  -------         PROC          L?0157
+  -------         ENDPROC       L?0157
   -------         PROC          _CPU_COUNT_DIFF
   X:0212H         SYMBOL        now
   X:0216H         SYMBOL        before
-  C:135FH         LINE#         19
-  C:1365H         LINE#         20
-  C:1365H         LINE#         21
-  C:138BH         LINE#         22
-  C:13AEH         LINE#         23
-  C:13AEH         LINE#         24
-  C:13D3H         LINE#         25
+  C:119BH         LINE#         19
+  C:11A1H         LINE#         20
+  C:11A1H         LINE#         21
+  C:11C7H         LINE#         22
+  C:11EAH         LINE#         23
+  C:11EAH         LINE#         24
+  C:120FH         LINE#         25
   -------         ENDPROC       _CPU_COUNT_DIFF
   -------         PROC          INTERCOM_REFRESH_LINK_ONLINE
-  C:1BA8H         LINE#         27
-  C:1BA8H         LINE#         28
-  C:1BA8H         LINE#         29
-  C:1BBCH         LINE#         30
-  C:1BD0H         LINE#         31
-  C:1BD6H         LINE#         32
-  C:1BD8H         LINE#         33
+  C:1A76H         LINE#         27
+  C:1A76H         LINE#         28
+  C:1A76H         LINE#         29
+  C:1A8AH         LINE#         30
+  C:1A9EH         LINE#         31
+  C:1AA4H         LINE#         32
+  C:1AA6H         LINE#         33
   -------         ENDPROC       INTERCOM_REFRESH_LINK_ONLINE
   -------         PROC          INTERCOM_RECEIVE_HEARTBEAT
-  C:204EH         LINE#         35
-  C:204EH         LINE#         36
-  C:204EH         LINE#         37
+  C:1EEBH         LINE#         35
+  C:1EEBH         LINE#         36
+  C:1EEBH         LINE#         37
   -------         ENDPROC       INTERCOM_RECEIVE_HEARTBEAT
   -------         PROC          BRANCHER_LINK_STATUS_CHECK
   -------         DO            
   X:020EH         SYMBOL        now
   -------         ENDDO         
-  C:1164H         LINE#         40
-  C:1164H         LINE#         41
-  C:1164H         LINE#         42
-  C:1178H         LINE#         44
-  C:1191H         LINE#         45
-  C:11A5H         LINE#         46
-  C:11B9H         LINE#         47
-  C:11BCH         LINE#         49
-  C:11BCH         LINE#         51
-  C:11CFH         LINE#         52
-  C:11D5H         LINE#         53
-  C:11D7H         LINE#         54
-  C:11D9H         LINE#         55
-  C:11DAH         LINE#         57
-  C:11DAH         LINE#         59
-  C:11DFH         LINE#         60
-  C:11F2H         LINE#         61
-  C:11F4H         LINE#         62
-  C:1208H         LINE#         63
-  C:1208H         LINE#         64
+  C:0FA0H         LINE#         40
+  C:0FA0H         LINE#         41
+  C:0FA0H         LINE#         42
+  C:0FB4H         LINE#         44
+  C:0FCDH         LINE#         45
+  C:0FE1H         LINE#         46
+  C:0FF5H         LINE#         47
+  C:0FF8H         LINE#         49
+  C:0FF8H         LINE#         51
+  C:100BH         LINE#         52
+  C:1011H         LINE#         53
+  C:1013H         LINE#         54
+  C:1015H         LINE#         55
+  C:1016H         LINE#         57
+  C:1016H         LINE#         59
+  C:101BH         LINE#         60
+  C:102EH         LINE#         61
+  C:1030H         LINE#         62
+  C:1044H         LINE#         63
+  C:1044H         LINE#         64
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 13
+
+
   -------         ENDPROC       BRANCHER_LINK_STATUS_CHECK
   -------         PROC          _MSG_EVENT_GET
   X:020EH         SYMBOL        ev
   -------         DO            
   X:0211H         SYMBOL        index
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 13
-
-
   -------         ENDDO         
-  C:0C08H         LINE#         78
-  C:0C13H         LINE#         79
-  C:0C13H         LINE#         81
-  C:0C1DH         LINE#         82
-  C:0C2CH         LINE#         83
-  C:0C40H         LINE#         84
-  C:0C49H         LINE#         85
-  C:0C4CH         LINE#         86
-  C:0C4CH         LINE#         87
-  C:0C5CH         LINE#         88
-  C:0C71H         LINE#         89
-  C:0C7FH         LINE#         90
-  C:0CA9H         LINE#         91
-  C:0CDCH         LINE#         92
-  C:0CFCH         LINE#         93
-  C:0CFEH         LINE#         94
+  C:0972H         LINE#         78
+  C:097DH         LINE#         79
+  C:097DH         LINE#         81
+  C:0987H         LINE#         82
+  C:0996H         LINE#         83
+  C:09AAH         LINE#         84
+  C:09B3H         LINE#         85
+  C:09B6H         LINE#         86
+  C:09B6H         LINE#         87
+  C:09C6H         LINE#         88
+  C:09DBH         LINE#         89
+  C:09E9H         LINE#         90
+  C:0A13H         LINE#         91
+  C:0A46H         LINE#         92
+  C:0A66H         LINE#         93
+  C:0A68H         LINE#         94
   -------         ENDPROC       _MSG_EVENT_GET
   -------         PROC          _MSG_EVENT_POST
-  X:0228H         SYMBOL        ev
+  X:021FH         SYMBOL        ev
   -------         DO            
   D:0004H         SYMBOL        index
   -------         ENDDO         
-  C:0F52H         LINE#         107
-  C:0F5DH         LINE#         108
-  C:0F5DH         LINE#         111
-  C:0F6EH         LINE#         112
-  C:0F71H         LINE#         113
-  C:0F71H         LINE#         114
-  C:0F8CH         LINE#         115
-  C:0FB0H         LINE#         116
-  C:0FD1H         LINE#         117
-  C:0FF2H         LINE#         118
-  C:1000H         LINE#         119
-  C:1002H         LINE#         120
+  C:0D8EH         LINE#         107
+  C:0D99H         LINE#         108
+  C:0D99H         LINE#         111
+  C:0DAAH         LINE#         112
+  C:0DADH         LINE#         113
+  C:0DADH         LINE#         114
+  C:0DC8H         LINE#         115
+  C:0DECH         LINE#         116
+  C:0E0DH         LINE#         117
+  C:0E2EH         LINE#         118
+  C:0E3CH         LINE#         119
+  C:0E3EH         LINE#         120
   -------         ENDPROC       _MSG_EVENT_POST
   -------         PROC          _IS_HOME_ID_SET
   D:0001H         SYMBOL        home_id
-  C:1D2BH         LINE#         123
-  C:1D2BH         LINE#         124
-  C:1D2BH         LINE#         126
-  C:1D4AH         LINE#         127
-  C:1D4DH         LINE#         128
-  C:1D4DH         LINE#         129
-  C:1D4FH         LINE#         130
+  C:1BC8H         LINE#         123
+  C:1BC8H         LINE#         124
+  C:1BC8H         LINE#         126
+  C:1BE7H         LINE#         127
+  C:1BEAH         LINE#         128
+  C:1BEAH         LINE#         129
+  C:1BECH         LINE#         130
   -------         ENDPROC       _IS_HOME_ID_SET
+  -------         PROC          _EFFECTIVE_ROOM
+  X:021FH         SYMBOL        channel
+  -------         DO            
+  X:0220H         SYMBOL        digits
+  D:0002H         SYMBOL        index
+  -------         ENDDO         
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 14
+
+
+  C:0869H         LINE#         133
+  C:086EH         LINE#         134
+  C:086EH         LINE#         138
+  C:087CH         LINE#         139
+  C:088CH         LINE#         140
+  C:089CH         LINE#         141
+  C:08ACH         LINE#         142
+  C:08BCH         LINE#         143
+  C:08C0H         LINE#         144
+  C:08C0H         LINE#         145
+  C:08D1H         LINE#         146
+  C:0920H         LINE#         147
+  C:0920H         LINE#         149
+  C:0937H         LINE#         150
+  C:093AH         LINE#         151
+  C:093CH         LINE#         152
+  C:093CH         LINE#         154
+  C:0971H         LINE#         155
+  -------         ENDPROC       _EFFECTIVE_ROOM
   -------         PROC          _INTERCOM_RECEIVE_DIAL
   X:0213H         SYMBOL        data1
   X:0214H         SYMBOL        data2
@@ -775,596 +808,510 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   X:0216H         SYMBOL        data4
   -------         DO            
   X:0217H         SYMBOL        event
-  X:021CH         SYMBOL        dial_number
-  X:021EH         SYMBOL        i
-  D:0004H         SYMBOL        room_number
-  D:0007H         SYMBOL        calculated_base
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 14
-
-
-  D:0006H         SYMBOL        home_index
-  -------         DO            
-  X:021FH         SYMBOL        home_id
-  -------         DO            
-  X:0222H         SYMBOL        raw_input
-  X:0224H         SYMBOL        converted_num
-  -------         DO            
-  X:0226H         SYMBOL        floor
-  X:0227H         SYMBOL        room
+  X:021CH         SYMBOL        channel
+  X:021DH         SYMBOL        number
   -------         ENDDO         
-  -------         ENDDO         
-  -------         ENDDO         
-  -------         ENDDO         
-  C:066BH         LINE#         144
-  C:0676H         LINE#         145
-  C:0676H         LINE#         146
-  C:0689H         LINE#         154
-  C:06C2H         LINE#         155
-  C:06D2H         LINE#         157
-  C:06E0H         LINE#         158
-  C:06F0H         LINE#         159
-  C:0700H         LINE#         160
-  C:0710H         LINE#         161
-  C:071EH         LINE#         162
-  C:071EH         LINE#         165
-  C:076EH         LINE#         169
-  C:0774H         LINE#         170
-  C:0783H         LINE#         172
-  C:0783H         LINE#         173
-  C:0783H         LINE#         174
-  C:0783H         LINE#         175
-  C:0786H         LINE#         177
-  C:0786H         LINE#         178
-  C:0786H         LINE#         180
-  C:0786H         LINE#         182
-  C:07C1H         LINE#         183
-  C:07C6H         LINE#         185
-  C:07C9H         LINE#         186
-  C:07D2H         LINE#         187
-  C:07D4H         LINE#         188
-  C:07E5H         LINE#         189
-  C:07EEH         LINE#         190
-  C:0809H         LINE#         191
-  C:0809H         LINE#         193
-  C:0824H         LINE#         194
-  C:0829H         LINE#         196
-  C:0843H         LINE#         198
-  C:0853H         LINE#         199
-  C:0859H         LINE#         200
-  C:0869H         LINE#         201
-  C:0872H         LINE#         203
-  C:0872H         LINE#         204
-  C:0872H         LINE#         205
-  C:087BH         LINE#         206
+  C:0A69H         LINE#         157
+  C:0A74H         LINE#         158
+  C:0A74H         LINE#         159
+  C:0A87H         LINE#         163
+  C:0AB2H         LINE#         165
+  C:0AB2H         LINE#         166
+  C:0AE4H         LINE#         167
+  C:0AE7H         LINE#         169
+  C:0AE7H         LINE#         170
+  C:0AF7H         LINE#         171
+  C:0B06H         LINE#         172
+  C:0B16H         LINE#         173
+  C:0B1CH         LINE#         174
+  C:0B29H         LINE#         175
+  C:0B32H         LINE#         177
+  C:0B32H         LINE#         178
+  C:0B3AH         LINE#         179
   -------         ENDPROC       _INTERCOM_RECEIVE_DIAL
   -------         PROC          _INTERCOM_RECEIVE_SET_HOME_ID
   D:0002H         SYMBOL        home_id
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 15
-
-
   D:0005H         SYMBOL        data_high
   D:0003H         SYMBOL        data_low
   X:0216H         SYMBOL        brancher_id
   -------         DO            
   X:0217H         SYMBOL        home_number
   -------         ENDDO         
-  C:087CH         LINE#         208
-  C:087EH         LINE#         209
-  C:087EH         LINE#         210
-  C:088DH         LINE#         213
-  C:0896H         LINE#         215
-  C:089BH         LINE#         216
-  C:08AFH         LINE#         217
-  C:08D0H         LINE#         218
-  C:08F1H         LINE#         219
-  C:0905H         LINE#         220
-  C:090DH         LINE#         221
-  C:0921H         LINE#         222
-  C:0942H         LINE#         223
-  C:0963H         LINE#         224
-  C:0977H         LINE#         225
-  C:097FH         LINE#         226
-  C:0993H         LINE#         227
-  C:09B4H         LINE#         228
-  C:09D5H         LINE#         229
-  C:09E9H         LINE#         230
-  C:09F0H         LINE#         231
-  C:0A04H         LINE#         232
-  C:0A25H         LINE#         233
-  C:0A46H         LINE#         234
-  C:0A5AH         LINE#         235
-  C:0A5AH         LINE#         236
-  C:0A66H         LINE#         237
-  C:0A69H         LINE#         238
-  C:0A69H         LINE#         239
-  C:0A79H         LINE#         240
-  C:0A79H         LINE#         243
+  C:066BH         LINE#         181
+  C:066DH         LINE#         182
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 15
+
+
+  C:066DH         LINE#         183
+  C:067CH         LINE#         186
+  C:0685H         LINE#         188
+  C:068AH         LINE#         189
+  C:069EH         LINE#         190
+  C:06BFH         LINE#         191
+  C:06E0H         LINE#         192
+  C:06F4H         LINE#         193
+  C:06FCH         LINE#         194
+  C:0710H         LINE#         195
+  C:0731H         LINE#         196
+  C:0752H         LINE#         197
+  C:0766H         LINE#         198
+  C:076EH         LINE#         199
+  C:0782H         LINE#         200
+  C:07A3H         LINE#         201
+  C:07C4H         LINE#         202
+  C:07D8H         LINE#         203
+  C:07DFH         LINE#         204
+  C:07F3H         LINE#         205
+  C:0814H         LINE#         206
+  C:0835H         LINE#         207
+  C:0849H         LINE#         208
+  C:0849H         LINE#         209
+  C:0855H         LINE#         210
+  C:0858H         LINE#         211
+  C:0858H         LINE#         212
+  C:0868H         LINE#         213
+  C:0868H         LINE#         216
   -------         ENDPROC       _INTERCOM_RECEIVE_SET_HOME_ID
   -------         PROC          INTERCOM_UNLOCK_CHECK
-  C:1F8FH         LINE#         245
-  C:1F8FH         LINE#         246
-  C:1F8FH         LINE#         247
-  C:1F96H         LINE#         248
-  C:1F99H         LINE#         249
-  C:1F99H         LINE#         250
-  C:1FA0H         LINE#         251
-  C:1FA2H         LINE#         252
-  C:1FA2H         LINE#         253
+  C:1E2CH         LINE#         218
+  C:1E2CH         LINE#         219
+  C:1E2CH         LINE#         220
+  C:1E33H         LINE#         221
+  C:1E36H         LINE#         222
+  C:1E36H         LINE#         223
+  C:1E3DH         LINE#         224
+  C:1E3FH         LINE#         225
+  C:1E3FH         LINE#         226
   -------         ENDPROC       INTERCOM_UNLOCK_CHECK
   -------         PROC          INTERCOM_MONITOR_CHECK
-  C:1FA3H         LINE#         255
-  C:1FA3H         LINE#         256
-  C:1FA3H         LINE#         257
-  C:1FAAH         LINE#         258
-  C:1FADH         LINE#         259
-  C:1FADH         LINE#         260
-  C:1FB4H         LINE#         261
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 16
-
-
-  C:1FB6H         LINE#         262
-  C:1FB6H         LINE#         263
+  C:1E40H         LINE#         228
+  C:1E40H         LINE#         229
+  C:1E40H         LINE#         230
+  C:1E47H         LINE#         231
+  C:1E4AH         LINE#         232
+  C:1E4AH         LINE#         233
+  C:1E51H         LINE#         234
+  C:1E53H         LINE#         235
+  C:1E53H         LINE#         236
   -------         ENDPROC       INTERCOM_MONITOR_CHECK
   -------         PROC          _INTERCOM_RECEIVE_ACK
   D:0007H         SYMBOL        data1
-  C:202FH         LINE#         265
-  C:202FH         LINE#         266
-  C:202FH         LINE#         267
-  C:2032H         LINE#         269
-  C:2032H         LINE#         270
-  C:2035H         LINE#         271
-  C:2038H         LINE#         272
+  C:1ECCH         LINE#         238
+  C:1ECCH         LINE#         239
+  C:1ECCH         LINE#         240
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 16
+
+
+  C:1ECFH         LINE#         242
+  C:1ECFH         LINE#         243
+  C:1ED2H         LINE#         244
+  C:1ED5H         LINE#         245
   -------         ENDPROC       _INTERCOM_RECEIVE_ACK
   -------         PROC          _INTERCOM_SEND_HOME_ID
-  D:0007H         SYMBOL        data1
-  D:0005H         SYMBOL        data2
+  X:0213H         SYMBOL        channel
+  D:0005H         SYMBOL        brancher_id
   -------         DO            
-  X:0213H         SYMBOL        home_id_high
-  X:0214H         SYMBOL        home_id_low
-  X:0215H         SYMBOL        home_index
-  X:0216H         SYMBOL        converted_num
-  X:0218H         SYMBOL        home_id
-  -------         DO            
-  X:021BH         SYMBOL        home_number
+  X:0214H         SYMBOL        number
   -------         ENDDO         
-  -------         DO            
-  X:021BH         SYMBOL        floor
-  X:021CH         SYMBOL        room
-  -------         ENDDO         
-  -------         ENDDO         
-  C:0A7AH         LINE#         275
-  C:0A7AH         LINE#         276
-  C:0A7AH         LINE#         277
-  C:0A84H         LINE#         279
-  C:0A88H         LINE#         285
-  C:0A8CH         LINE#         286
-  C:0A8FH         LINE#         287
-  C:0A95H         LINE#         288
-  C:0A9BH         LINE#         289
-  C:0AA1H         LINE#         290
-  C:0AA7H         LINE#         291
-  C:0AB1H         LINE#         292
-  C:0AB7H         LINE#         293
-  C:0AB7H         LINE#         295
-  C:0AB7H         LINE#         298
-  C:0ACCH         LINE#         299
-  C:0ADCH         LINE#         300
-  C:0AECH         LINE#         301
-  C:0AFCH         LINE#         302
-  C:0B0AH         LINE#         303
-  C:0B0AH         LINE#         304
-  C:0B0AH         LINE#         307
-  C:0B1BH         LINE#         308
-  C:0B6FH         LINE#         313
-  C:0B72H         LINE#         314
-  C:0B72H         LINE#         316
-  C:0B74H         LINE#         318
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 17
-
-
-  C:0B74H         LINE#         320
-  C:0B8DH         LINE#         323
-  C:0B90H         LINE#         325
-  C:0BA5H         LINE#         326
-  C:0BB3H         LINE#         327
-  C:0BB5H         LINE#         329
-  C:0BD3H         LINE#         330
-  C:0BE3H         LINE#         332
-  C:0BEBH         LINE#         333
-  C:0BEEH         LINE#         334
-  C:0BEEH         LINE#         335
-  C:0BEEH         LINE#         338
-  C:0C07H         LINE#         339
-  C:0C07H         LINE#         341
+  C:1729H         LINE#         248
+  C:172EH         LINE#         249
+  C:172EH         LINE#         251
+  C:1745H         LINE#         253
+  C:1745H         LINE#         254
+  C:1750H         LINE#         255
+  C:177BH         LINE#         256
   -------         ENDPROC       _INTERCOM_SEND_HOME_ID
   -------         PROC          _GET_RAND_DATA
   X:0215H         SYMBOL        range
   -------         DO            
   D:0007H         SYMBOL        rand_data
   -------         ENDDO         
-  C:1D97H         LINE#         344
-  C:1D9CH         LINE#         345
-  C:1D9CH         LINE#         348
-  C:1DA9H         LINE#         349
-  C:1DB9H         LINE#         350
-  C:1DB9H         LINE#         351
+  C:1C34H         LINE#         258
+  C:1C39H         LINE#         259
+  C:1C39H         LINE#         262
+  C:1C46H         LINE#         263
+  C:1C56H         LINE#         264
+  C:1C56H         LINE#         265
   -------         ENDPROC       _GET_RAND_DATA
   -------         PROC          SEND_MONITOR_STATUS
   -------         DO            
   X:0214H         SYMBOL        rand_data
   -------         ENDDO         
-  C:1BD9H         LINE#         354
-  C:1BD9H         LINE#         355
-  C:1BD9H         LINE#         357
-  C:1BE9H         LINE#         358
-  C:1BEFH         LINE#         360
-  C:1BF1H         LINE#         361
-  C:1BFBH         LINE#         362
-  C:1C09H         LINE#         363
-  C:1C09H         LINE#         364
+  C:1938H         LINE#         268
+  C:1938H         LINE#         269
+  C:1938H         LINE#         271
+  C:1940H         LINE#         272
+  C:1946H         LINE#         274
+  C:1946H         LINE#         276
+  C:1956H         LINE#         277
+  C:195CH         LINE#         279
+  C:195EH         LINE#         280
+  C:1968H         LINE#         281
+  C:1976H         LINE#         282
+  C:1976H         LINE#         283
   -------         ENDPROC       SEND_MONITOR_STATUS
   -------         PROC          INTERCOM_SEND_MONITOR_STATUS
   -------         DO            
   X:0213H         SYMBOL        rand_data
   -------         ENDDO         
-  C:1D05H         LINE#         366
-  C:1D05H         LINE#         367
-  C:1D05H         LINE#         369
-  C:1D0CH         LINE#         371
-  C:1D12H         LINE#         372
-  C:1D1CH         LINE#         373
-  C:1D2AH         LINE#         374
-  C:1D2AH         LINE#         375
+  C:1BA2H         LINE#         285
+  C:1BA2H         LINE#         286
+  C:1BA2H         LINE#         288
+  C:1BA9H         LINE#         290
+  C:1BAFH         LINE#         291
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 17
+
+
+  C:1BB9H         LINE#         292
+  C:1BC7H         LINE#         293
+  C:1BC7H         LINE#         294
   -------         ENDPROC       INTERCOM_SEND_MONITOR_STATUS
   -------         PROC          SYS_INTERCOME_CHECK
   -------         DO            
   X:020EH         SYMBOL        cmd
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 18
-
-
   X:020FH         SYMBOL        data1
   X:0210H         SYMBOL        data2
   X:0211H         SYMBOL        data3
   X:0212H         SYMBOL        data4
   -------         ENDDO         
-  C:1209H         LINE#         377
-  C:1209H         LINE#         378
-  C:1209H         LINE#         381
-  C:1249H         LINE#         382
-  C:124CH         LINE#         383
-  C:1268H         LINE#         384
-  C:1268H         LINE#         385
-  C:127CH         LINE#         386
-  C:127CH         LINE#         387
-  C:127CH         LINE#         388
-  C:1290H         LINE#         389
-  C:1290H         LINE#         390
-  C:1290H         LINE#         391
-  C:129BH         LINE#         392
-  C:129BH         LINE#         393
-  C:129BH         LINE#         394
-  C:129EH         LINE#         395
-  C:129EH         LINE#         396
-  C:129EH         LINE#         397
-  C:12A6H         LINE#         398
-  C:12A6H         LINE#         399
-  C:12A6H         LINE#         400
-  C:12A9H         LINE#         401
-  C:12A9H         LINE#         402
-  C:12A9H         LINE#         403
-  C:12A9H         LINE#         404
+  C:1045H         LINE#         296
+  C:1045H         LINE#         297
+  C:1045H         LINE#         300
+  C:1085H         LINE#         301
+  C:1088H         LINE#         302
+  C:10A4H         LINE#         303
+  C:10A4H         LINE#         304
+  C:10B8H         LINE#         305
+  C:10B8H         LINE#         306
+  C:10B8H         LINE#         307
+  C:10CCH         LINE#         308
+  C:10CCH         LINE#         309
+  C:10CCH         LINE#         310
+  C:10D7H         LINE#         311
+  C:10D7H         LINE#         312
+  C:10D7H         LINE#         313
+  C:10DAH         LINE#         314
+  C:10DAH         LINE#         315
+  C:10DAH         LINE#         316
+  C:10E2H         LINE#         317
+  C:10E2H         LINE#         318
+  C:10E2H         LINE#         319
+  C:10E5H         LINE#         320
+  C:10E5H         LINE#         321
+  C:10E5H         LINE#         322
+  C:10E5H         LINE#         323
   -------         ENDPROC       SYS_INTERCOME_CHECK
   -------         PROC          SYS_UNLOCK_CHECK
   -------         DO            
   X:020EH         SYMBOL        event
   X:0213H         SYMBOL        current_gpio
   -------         ENDDO         
-  C:13D4H         LINE#         420
-  C:13D4H         LINE#         421
-  C:13D4H         LINE#         422
-  C:13E7H         LINE#         425
-  C:13F5H         LINE#         428
-  C:1400H         LINE#         430
-  C:1406H         LINE#         431
-  C:140BH         LINE#         432
-  C:1410H         LINE#         433
-  C:1410H         LINE#         435
-  C:1416H         LINE#         436
-  C:141CH         LINE#         437
-  C:1425H         LINE#         439
-  C:1425H         LINE#         442
-  C:1438H         LINE#         443
-  C:1438H         LINE#         444
-  C:143EH         LINE#         446
-  C:1440H         LINE#         447
-  C:144FH         LINE#         448
-  C:144FH         LINE#         449
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 19
+  C:1210H         LINE#         339
+  C:1210H         LINE#         340
+  C:1210H         LINE#         341
+  C:1223H         LINE#         344
+  C:1231H         LINE#         347
+  C:123CH         LINE#         349
+  C:1242H         LINE#         350
+  C:1247H         LINE#         351
+  C:124CH         LINE#         352
+  C:124CH         LINE#         354
+  C:1252H         LINE#         355
+  C:1258H         LINE#         356
+  C:1261H         LINE#         358
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 18
 
 
-  C:1456H         LINE#         451
-  C:145CH         LINE#         452
-  C:1461H         LINE#         453
-  C:1466H         LINE#         454
-  C:1466H         LINE#         455
-  C:1466H         LINE#         456
+  C:1261H         LINE#         361
+  C:1274H         LINE#         362
+  C:1274H         LINE#         363
+  C:127AH         LINE#         365
+  C:127CH         LINE#         366
+  C:128BH         LINE#         367
+  C:128BH         LINE#         368
+  C:1292H         LINE#         370
+  C:1298H         LINE#         371
+  C:129DH         LINE#         372
+  C:12A2H         LINE#         373
+  C:12A2H         LINE#         374
+  C:12A2H         LINE#         375
   -------         ENDPROC       SYS_UNLOCK_CHECK
   -------         PROC          UNLOCK_DEBOUNCE_TIMEOUT
   -------         DO            
   X:0214H         SYMBOL        event
   -------         ENDDO         
-  C:19DFH         LINE#         466
-  C:19DFH         LINE#         467
-  C:19DFH         LINE#         468
-  C:19F2H         LINE#         471
-  C:19F8H         LINE#         473
-  C:1A08H         LINE#         474
-  C:1A08H         LINE#         476
-  C:1A0CH         LINE#         477
-  C:1A12H         LINE#         478
-  C:1A1BH         LINE#         479
-  C:1A1BH         LINE#         482
-  C:1A20H         LINE#         483
-  C:1A20H         LINE#         486
+  C:186EH         LINE#         385
+  C:186EH         LINE#         386
+  C:186EH         LINE#         387
+  C:1881H         LINE#         390
+  C:1887H         LINE#         392
+  C:1897H         LINE#         393
+  C:1897H         LINE#         395
+  C:189BH         LINE#         396
+  C:18A1H         LINE#         397
+  C:18AAH         LINE#         398
+  C:18AAH         LINE#         401
+  C:18AFH         LINE#         402
+  C:18AFH         LINE#         405
   -------         ENDPROC       UNLOCK_DEBOUNCE_TIMEOUT
   -------         PROC          HOME1_MONITOR_CHECK
   -------         DO            
   X:020EH         SYMBOL        event
   -------         ENDDO         
-  C:1C0AH         LINE#         491
-  C:1C0AH         LINE#         492
-  C:1C0AH         LINE#         493
-  C:1C1DH         LINE#         495
-  C:1C26H         LINE#         496
-  C:1C2CH         LINE#         497
-  C:1C32H         LINE#         498
-  C:1C3AH         LINE#         499
-  C:1C3AH         LINE#         510
+  C:1AA7H         LINE#         410
+  C:1AA7H         LINE#         411
+  C:1AA7H         LINE#         412
+  C:1ABAH         LINE#         414
+  C:1AC3H         LINE#         415
+  C:1AC9H         LINE#         416
+  C:1ACFH         LINE#         417
+  C:1AD7H         LINE#         418
+  C:1AD7H         LINE#         429
   -------         ENDPROC       HOME1_MONITOR_CHECK
   -------         PROC          HOME2_MONITOR_CHECK
   -------         DO            
   X:020EH         SYMBOL        event
   -------         ENDDO         
-  C:1ADDH         LINE#         512
-  C:1ADDH         LINE#         513
-  C:1ADDH         LINE#         514
-  C:1AF0H         LINE#         516
-  C:1AF9H         LINE#         517
-  C:1AFFH         LINE#         518
-  C:1B06H         LINE#         519
-  C:1B0FH         LINE#         520
-  C:1B0FH         LINE#         531
+  C:19ABH         LINE#         431
+  C:19ABH         LINE#         432
+  C:19ABH         LINE#         433
+  C:19BEH         LINE#         435
+  C:19C7H         LINE#         436
+  C:19CDH         LINE#         437
+  C:19D4H         LINE#         438
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 19
+
+
+  C:19DDH         LINE#         439
+  C:19DDH         LINE#         450
   -------         ENDPROC       HOME2_MONITOR_CHECK
   -------         PROC          HOME3_MONITOR_CHECK
   -------         DO            
   X:020EH         SYMBOL        event
   -------         ENDDO         
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 20
-
-
-  C:1B10H         LINE#         533
-  C:1B10H         LINE#         534
-  C:1B10H         LINE#         535
-  C:1B23H         LINE#         537
-  C:1B2CH         LINE#         538
-  C:1B32H         LINE#         539
-  C:1B39H         LINE#         540
-  C:1B42H         LINE#         541
-  C:1B42H         LINE#         552
+  C:19DEH         LINE#         452
+  C:19DEH         LINE#         453
+  C:19DEH         LINE#         454
+  C:19F1H         LINE#         456
+  C:19FAH         LINE#         457
+  C:1A00H         LINE#         458
+  C:1A07H         LINE#         459
+  C:1A10H         LINE#         460
+  C:1A10H         LINE#         471
   -------         ENDPROC       HOME3_MONITOR_CHECK
   -------         PROC          HOME4_MONITOR_CHECK
   -------         DO            
   X:020EH         SYMBOL        event
   -------         ENDDO         
-  C:1B43H         LINE#         554
-  C:1B43H         LINE#         555
-  C:1B43H         LINE#         556
-  C:1B56H         LINE#         558
-  C:1B5FH         LINE#         559
-  C:1B65H         LINE#         560
-  C:1B6CH         LINE#         561
-  C:1B75H         LINE#         562
-  C:1B75H         LINE#         573
+  C:1A11H         LINE#         473
+  C:1A11H         LINE#         474
+  C:1A11H         LINE#         475
+  C:1A24H         LINE#         477
+  C:1A2DH         LINE#         478
+  C:1A33H         LINE#         479
+  C:1A3AH         LINE#         480
+  C:1A43H         LINE#         481
+  C:1A43H         LINE#         492
   -------         ENDPROC       HOME4_MONITOR_CHECK
   -------         PROC          HOME_MONITOR_END_CHECK
   -------         DO            
   X:020EH         SYMBOL        event
   D:0006H         SYMBOL        i
   -------         ENDDO         
-  C:15FEH         LINE#         575
-  C:15FEH         LINE#         576
-  C:15FEH         LINE#         577
-  C:1611H         LINE#         579
-  C:1619H         LINE#         581
-  C:1625H         LINE#         582
-  C:1627H         LINE#         583
-  C:1631H         LINE#         584
-  C:1635H         LINE#         585
-  C:163BH         LINE#         586
-  C:1644H         LINE#         587
-  C:164AH         LINE#         588
-  C:164AH         LINE#         589
-  C:166AH         LINE#         593
+  C:143AH         LINE#         494
+  C:143AH         LINE#         495
+  C:143AH         LINE#         496
+  C:144DH         LINE#         498
+  C:1455H         LINE#         500
+  C:1461H         LINE#         501
+  C:1463H         LINE#         502
+  C:146DH         LINE#         503
+  C:1471H         LINE#         504
+  C:1477H         LINE#         505
+  C:1480H         LINE#         506
+  C:1486H         LINE#         507
+  C:1486H         LINE#         508
+  C:14A6H         LINE#         512
   -------         ENDPROC       HOME_MONITOR_END_CHECK
   -------         PROC          SYS_MONITOR_CHECK
-  C:2020H         LINE#         605
-  C:2020H         LINE#         606
-  C:2020H         LINE#         607
-  C:2023H         LINE#         608
-  C:2026H         LINE#         609
-  C:2029H         LINE#         610
-  C:202CH         LINE#         611
+  C:1EBDH         LINE#         524
+  C:1EBDH         LINE#         525
+  C:1EBDH         LINE#         526
+  C:1EC0H         LINE#         527
+  C:1EC3H         LINE#         528
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 20
+
+
+  C:1EC6H         LINE#         529
+  C:1EC9H         LINE#         530
   -------         ENDPROC       SYS_MONITOR_CHECK
   -------         PROC          SYS_GET_HOOM_ID
   -------         DO            
   D:0007H         SYMBOL        i
   -------         ENDDO         
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 21
-
-
-  C:166BH         LINE#         623
-  C:166BH         LINE#         624
-  C:166BH         LINE#         626
-  C:166DH         LINE#         627
-  C:1685H         LINE#         628
-  C:169DH         LINE#         629
-  C:16B5H         LINE#         630
-  C:16CDH         LINE#         631
-  C:16D2H         LINE#         632
+  C:14A7H         LINE#         542
+  C:14A7H         LINE#         543
+  C:14A7H         LINE#         545
+  C:14A9H         LINE#         546
+  C:14C1H         LINE#         547
+  C:14D9H         LINE#         548
+  C:14F1H         LINE#         549
+  C:1509H         LINE#         550
+  C:150EH         LINE#         551
   -------         ENDPROC       SYS_GET_HOOM_ID
   -------         PROC          SYS_EVENT_CHECK
-  C:1ED6H         LINE#         642
-  C:1ED6H         LINE#         643
-  C:1ED6H         LINE#         644
-  C:1EDCH         LINE#         645
-  C:1EDFH         LINE#         646
-  C:1EE2H         LINE#         647
-  C:1EE2H         LINE#         648
-  C:1EE5H         LINE#         649
-  C:1EE8H         LINE#         650
-  C:1EEBH         LINE#         651
+  C:1D73H         LINE#         561
+  C:1D73H         LINE#         562
+  C:1D73H         LINE#         563
+  C:1D79H         LINE#         564
+  C:1D7CH         LINE#         565
+  C:1D7FH         LINE#         566
+  C:1D7FH         LINE#         567
+  C:1D82H         LINE#         568
+  C:1D85H         LINE#         569
+  C:1D88H         LINE#         570
   -------         ENDPROC       SYS_EVENT_CHECK
   -------         PROC          _SYS_CALL_PROCESS
   D:0007H         SYMBOL        id
-  C:2051H         LINE#         657
-  C:2051H         LINE#         658
-  C:2051H         LINE#         660
+  C:1EEEH         LINE#         576
+  C:1EEEH         LINE#         577
+  C:1EEEH         LINE#         579
   -------         ENDPROC       _SYS_CALL_PROCESS
   -------         PROC          _CHECK_HOME_MONITOR_SENT_RESET
   D:0007H         SYMBOL        id
-  C:1FB7H         LINE#         663
-  C:1FB7H         LINE#         664
-  C:1FB7H         LINE#         665
-  C:1FC5H         LINE#         666
-  C:1FC8H         LINE#         667
-  C:1FC8H         LINE#         668
-  C:1FCAH         LINE#         670
+  C:1E54H         LINE#         582
+  C:1E54H         LINE#         583
+  C:1E54H         LINE#         584
+  C:1E62H         LINE#         585
+  C:1E65H         LINE#         586
+  C:1E65H         LINE#         587
+  C:1E67H         LINE#         589
   -------         ENDPROC       _CHECK_HOME_MONITOR_SENT_RESET
   -------         PROC          INTERCOM_WAIT_ACK
-  C:12AAH         LINE#         671
-  C:12AAH         LINE#         672
-  C:12AAH         LINE#         674
-  C:12B3H         LINE#         675
-  C:12B6H         LINE#         676
-  C:12BDH         LINE#         677
-  C:12C9H         LINE#         678
-  C:12D2H         LINE#         679
-  C:12E1H         LINE#         680
-  C:12E1H         LINE#         681
-  C:12E8H         LINE#         682
-  C:12F4H         LINE#         683
-  C:12FDH         LINE#         684
-  C:130CH         LINE#         685
-  C:130CH         LINE#         686
-  C:131BH         LINE#         687
-  C:131BH         LINE#         688
-  C:1328H         LINE#         689
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 22
+  C:10E6H         LINE#         590
+  C:10E6H         LINE#         591
+  C:10E6H         LINE#         593
+  C:10EFH         LINE#         594
+  C:10F2H         LINE#         595
+  C:10F9H         LINE#         596
+  C:1105H         LINE#         597
+  C:110EH         LINE#         598
+  C:111DH         LINE#         599
+  C:111DH         LINE#         600
+  C:1124H         LINE#         601
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 21
 
 
-  C:132DH         LINE#         690
-  C:132DH         LINE#         691
-  C:133AH         LINE#         692
-  C:133FH         LINE#         693
-  C:133FH         LINE#         694
-  C:133FH         LINE#         696
+  C:1130H         LINE#         602
+  C:1139H         LINE#         603
+  C:1148H         LINE#         604
+  C:1148H         LINE#         605
+  C:1157H         LINE#         606
+  C:1157H         LINE#         607
+  C:1164H         LINE#         608
+  C:1169H         LINE#         609
+  C:1169H         LINE#         610
+  C:1176H         LINE#         611
+  C:117BH         LINE#         612
+  C:117BH         LINE#         613
+  C:117BH         LINE#         615
   -------         ENDPROC       INTERCOM_WAIT_ACK
   -------         PROC          SYS_UNLOCK_START_PROCESS
-  C:1C3BH         LINE#         706
-  C:1C3BH         LINE#         707
-  C:1C3BH         LINE#         709
-  C:1C41H         LINE#         710
-  C:1C47H         LINE#         711
-  C:1C56H         LINE#         712
+  C:1AD8H         LINE#         625
+  C:1AD8H         LINE#         626
+  C:1AD8H         LINE#         628
+  C:1ADEH         LINE#         629
+  C:1AE4H         LINE#         630
+  C:1AF3H         LINE#         631
   -------         ENDPROC       SYS_UNLOCK_START_PROCESS
   -------         PROC          SYS_UNLOCK_END_PROCESS
-  C:1C65H         LINE#         724
-  C:1C65H         LINE#         725
-  C:1C65H         LINE#         727
-  C:1C6BH         LINE#         728
-  C:1C70H         LINE#         729
-  C:1C7FH         LINE#         730
+  C:1B02H         LINE#         643
+  C:1B02H         LINE#         644
+  C:1B02H         LINE#         646
+  C:1B08H         LINE#         647
+  C:1B0DH         LINE#         648
+  C:1B1CH         LINE#         649
   -------         ENDPROC       SYS_UNLOCK_END_PROCESS
   -------         PROC          _SYS_MONITOR_START_PROCESS
   D:0006H         SYMBOL        id
-  C:1A25H         LINE#         742
-  C:1A27H         LINE#         743
-  C:1A27H         LINE#         744
-  C:1A33H         LINE#         745
-  C:1A40H         LINE#         746
-  C:1A44H         LINE#         747
-  C:1A4AH         LINE#         748
-  C:1A59H         LINE#         749
-  C:1A68H         LINE#         750
-  C:1A68H         LINE#         752
+  C:18B4H         LINE#         661
+  C:18B6H         LINE#         662
+  C:18B6H         LINE#         663
+  C:18C2H         LINE#         664
+  C:18CFH         LINE#         665
+  C:18D3H         LINE#         666
+  C:18D9H         LINE#         667
+  C:18E8H         LINE#         668
+  C:18F7H         LINE#         669
+  C:18F7H         LINE#         671
   -------         ENDPROC       _SYS_MONITOR_START_PROCESS
   -------         PROC          SYS_MONITOR_END_PROCESS
-  C:1D50H         LINE#         763
-  C:1D50H         LINE#         764
-  C:1D50H         LINE#         766
-  C:1D56H         LINE#         768
-  C:1D65H         LINE#         769
+  C:1BEDH         LINE#         682
+  C:1BEDH         LINE#         683
+  C:1BEDH         LINE#         685
+  C:1BF3H         LINE#         687
+  C:1C02H         LINE#         688
   -------         ENDPROC       SYS_MONITOR_END_PROCESS
   -------         PROC          _SYS_OPEN_AUDIO_VIDEO_PROCESS
   X:0211H         SYMBOL        id
-  C:2039H         LINE#         772
-  C:203EH         LINE#         773
-  C:203EH         LINE#         776
+  C:1ED6H         LINE#         691
+  C:1EDBH         LINE#         692
+  C:1EDBH         LINE#         695
   -------         ENDPROC       _SYS_OPEN_AUDIO_VIDEO_PROCESS
   -------         PROC          _SYS_CLOSE_AUDIO_VIDEO_PROCESS
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 22
+
+
   X:0211H         SYMBOL        id
-  C:203FH         LINE#         778
-  C:2044H         LINE#         779
-  C:2044H         LINE#         782
+  C:1EDCH         LINE#         697
+  C:1EE1H         LINE#         698
+  C:1EE1H         LINE#         701
   -------         ENDPROC       _SYS_CLOSE_AUDIO_VIDEO_PROCESS
   -------         PROC          _MSG_EVENT_PROCESS
   X:020EH         SYMBOL        ev
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 23
-
-
-  C:1003H         LINE#         794
-  C:100EH         LINE#         795
-  C:100EH         LINE#         796
-  C:104CH         LINE#         797
-  C:104CH         LINE#         798
-  C:1056H         LINE#         799
-  C:1056H         LINE#         800
-  C:1056H         LINE#         801
-  C:106BH         LINE#         802
-  C:106BH         LINE#         803
-  C:106BH         LINE#         804
-  C:106EH         LINE#         805
-  C:106EH         LINE#         806
-  C:106EH         LINE#         807
-  C:1071H         LINE#         808
-  C:1071H         LINE#         809
-  C:1071H         LINE#         810
-  C:1086H         LINE#         811
-  C:1086H         LINE#         812
-  C:1086H         LINE#         813
-  C:1089H         LINE#         814
-  C:1089H         LINE#         815
-  C:1089H         LINE#         816
-  C:109EH         LINE#         817
-  C:109EH         LINE#         818
-  C:109EH         LINE#         819
-  C:10B3H         LINE#         820
-  C:10B3H         LINE#         821
-  C:10B3H         LINE#         822
+  C:0E3FH         LINE#         713
+  C:0E4AH         LINE#         714
+  C:0E4AH         LINE#         715
+  C:0E88H         LINE#         716
+  C:0E88H         LINE#         717
+  C:0E92H         LINE#         718
+  C:0E92H         LINE#         719
+  C:0E92H         LINE#         720
+  C:0EA7H         LINE#         721
+  C:0EA7H         LINE#         722
+  C:0EA7H         LINE#         723
+  C:0EAAH         LINE#         724
+  C:0EAAH         LINE#         725
+  C:0EAAH         LINE#         726
+  C:0EADH         LINE#         727
+  C:0EADH         LINE#         728
+  C:0EADH         LINE#         729
+  C:0EC2H         LINE#         730
+  C:0EC2H         LINE#         731
+  C:0EC2H         LINE#         732
+  C:0EC5H         LINE#         733
+  C:0EC5H         LINE#         734
+  C:0EC5H         LINE#         735
+  C:0EDAH         LINE#         736
+  C:0EDAH         LINE#         737
+  C:0EDAH         LINE#         738
+  C:0EEFH         LINE#         739
+  C:0EEFH         LINE#         740
+  C:0EEFH         LINE#         741
   -------         ENDPROC       _MSG_EVENT_PROCESS
   -------         PROC          MSG_RUN
   -------         DO            
   X:0209H         SYMBOL        ev
   -------         ENDDO         
-  C:1E1AH         LINE#         825
-  C:1E1AH         LINE#         826
-  C:1E1AH         LINE#         828
-  C:1E1AH         LINE#         829
-  C:1E1DH         LINE#         830
-  C:1E20H         LINE#         831
-  C:1E2CH         LINE#         832
-  C:1E35H         LINE#         833
-  C:1E35H         LINE#         834
+  C:1CB7H         LINE#         744
+  C:1CB7H         LINE#         745
+  C:1CB7H         LINE#         747
+  C:1CB7H         LINE#         748
+  C:1CBAH         LINE#         749
+  C:1CBDH         LINE#         750
+  C:1CC9H         LINE#         751
+  C:1CD2H         LINE#         752
+  C:1CD2H         LINE#         753
   -------         ENDPROC       MSG_RUN
   -------         ENDMOD        MSG_EVENT
 
@@ -1372,6 +1319,9 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   C:0000H         SYMBOL        _ICE_DUMMY_
   D:0092H         PUBLIC        P0M1
   D:0091H         PUBLIC        P1M0
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 23
+
+
   D:0095H         PUBLIC        P2M0
   D:0092H         PUBLIC        P1M1
   D:0080H         PUBLIC        P0
@@ -1379,9 +1329,6 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:0092H         PUBLIC        P2M1
   D:0090H         PUBLIC        P1
   D:00B3H         PUBLIC        P4M0
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 24
-
-
   D:00B2H         PUBLIC        P3M1
   D:00A0H         PUBLIC        P2
   D:00C0H         PUBLIC        XICON
@@ -1392,23 +1339,23 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00F8H         PUBLIC        P6
   D:00ACH         PUBLIC        SFRPI
   D:00F8H         PUBLIC        P7
-  C:0DCBH         SYMBOL        load_branch_rooms
+  C:0C07H         SYMBOL        load_branch_rooms
   C:000EH         SYMBOL        reset_branch_rooms
   D:00A8H         PUBLIC        IE
-  C:1EEEH         PUBLIC        _reverse_bits
+  C:1D8BH         PUBLIC        _reverse_bits
   D:00B8H         PUBLIC        IP0L
   X:0156H         PUBLIC        UartClass
-  C:1DDCH         SYMBOL        program_branch_address
+  C:1C79H         SYMBOL        program_branch_address
   X:015CH         PUBLIC        UserData
   D:00D8H         PUBLIC        CCON
-  C:0CFFH         PUBLIC        _send_can_cmd_encode
-  C:1AA9H         PUBLIC        _call_home
+  C:0B3BH         PUBLIC        _send_can_cmd_encode
+  C:1977H         PUBLIC        _call_home
   B:0080H.1       PUBLIC        P01
   B:00A0H.0       PUBLIC        P20
   B:00A0H.1       PUBLIC        P21
   B:0090H.2       PUBLIC        P12
   X:0170H         SYMBOL        dip_since
-  C:14F3H         PUBLIC        read_dip_switch
+  C:132FH         PUBLIC        read_dip_switch
   B:00E8H.0       PUBLIC        P40
   B:00A0H.2       PUBLIC        P22
   B:00E8H.1       PUBLIC        P41
@@ -1417,7 +1364,7 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   B:0090H.4       PUBLIC        P14
   D:0088H         PUBLIC        TCON
   X:0174H         PUBLIC        dip_switch_value
-  C:1CDEH         PUBLIC        _close_audio_video_ch
+  C:1B7BH         PUBLIC        _close_audio_video_ch
   B:00E8H.2       PUBLIC        P42
   B:00B0H.3       PUBLIC        P33
   B:0090H.5       PUBLIC        P15
@@ -1430,29 +1377,29 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   B:00B0H.6       PUBLIC        P36
   B:00A0H.7       PUBLIC        P27
   B:00B0H.7       PUBLIC        P37
-  C:1842H         PUBLIC        INT_UART1
-  C:17E9H         PUBLIC        InitPort
-  C:1FEFH         SYMBOL        close_all_call_home
+  C:167EH         PUBLIC        INT_UART1
+  C:1625H         PUBLIC        InitPort
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 24
+
+
+  C:1E8CH         SYMBOL        close_all_call_home
   D:00F0H         PUBLIC        B
-  C:0E90H         PUBLIC        update_branch_target
+  C:0CCCH         PUBLIC        update_branch_target
   X:0175H         PUBLIC        Intercom
   D:00E0H         PUBLIC        ACC
-  C:1796H         PUBLIC        _get_uart_rx_buf
+  C:15D2H         PUBLIC        _get_uart_rx_buf
   X:0188H         PUBLIC        RcvBuf
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 25
-
-
   B:0098H.0       PUBLIC        RI1
-  C:1E6FH         SYMBOL        get_uart_tx_buf
+  C:1D0CH         SYMBOL        get_uart_tx_buf
   B:0098H.1       PUBLIC        TI1
-  C:16D3H         PUBLIC        save_user_data
-  C:1E54H         PUBLIC        _open_audio_video_ch
-  C:1EA4H         SYMBOL        _post_uart_rx_buf
-  C:1EBDH         SYMBOL        _post_uart_tx_buf
-  C:1E37H         PUBLIC        user_data_init
+  C:150FH         PUBLIC        save_user_data
+  C:1CF1H         PUBLIC        _open_audio_video_ch
+  C:1D41H         SYMBOL        _post_uart_rx_buf
+  C:1D5AH         SYMBOL        _post_uart_tx_buf
+  C:1CD4H         PUBLIC        user_data_init
   C:03A4H         PUBLIC        _receive_can_cmd_decode
-  C:18F1H         SYMBOL        _program_record
-  C:189CH         SYMBOL        _get_user_data
+  C:1780H         SYMBOL        _program_record
+  C:16D8H         SYMBOL        _get_user_data
   D:0099H         PUBLIC        S1BUF
   D:0098H         PUBLIC        S0CON
   D:0098H         PUBLIC        S1CON
@@ -1465,26 +1412,26 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00C8H         PUBLIC        T5CON
   X:01C9H         PUBLIC        TxBuf
   D:00C8H         PUBLIC        T6CON
-  C:2000H         PUBLIC        _Uart1SendByte
+  C:1E9DH         PUBLIC        _Uart1SendByte
   D:00D0H         PUBLIC        PSW
   D:0093H         PUBLIC        P0M0
   -------         PROC          READ_DIP_SWITCH
   -------         DO            
   D:0007H         SYMBOL        raw_value
   -------         ENDDO         
-  C:14F3H         LINE#         12
-  C:14F3H         LINE#         13
-  C:14F5H         LINE#         15
-  C:1506H         LINE#         16
-  C:1517H         LINE#         17
-  C:1527H         LINE#         18
-  C:1536H         LINE#         19
-  C:1547H         LINE#         20
-  C:1557H         LINE#         21
-  C:1565H         LINE#         22
-  C:1570H         LINE#         25
-  C:1573H         LINE#         26
-  C:157BH         LINE#         27
+  C:132FH         LINE#         12
+  C:132FH         LINE#         13
+  C:1331H         LINE#         15
+  C:1342H         LINE#         16
+  C:1353H         LINE#         17
+  C:1363H         LINE#         18
+  C:1372H         LINE#         19
+  C:1383H         LINE#         20
+  C:1393H         LINE#         21
+  C:13A1H         LINE#         22
+  C:13ACH         LINE#         25
+  C:13AFH         LINE#         26
+  C:13B7H         LINE#         27
   -------         ENDPROC       READ_DIP_SWITCH
   -------         PROC          _REVERSE_BITS
   D:0007H         SYMBOL        value
@@ -1492,145 +1439,145 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:0006H         SYMBOL        result
   D:0005H         SYMBOL        i
   -------         ENDDO         
-  C:1EEEH         LINE#         30
-  C:1EEEH         LINE#         31
-  C:1EF0H         LINE#         32
-  C:1EF1H         LINE#         33
-  C:1EF1H         LINE#         34
-  C:1EF5H         LINE#         35
-  C:1EFAH         LINE#         36
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 26
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 25
 
 
-  C:1EFEH         LINE#         37
-  C:1F03H         LINE#         38
-  C:1F05H         LINE#         39
+  C:1D8BH         LINE#         30
+  C:1D8BH         LINE#         31
+  C:1D8DH         LINE#         32
+  C:1D8EH         LINE#         33
+  C:1D8EH         LINE#         34
+  C:1D92H         LINE#         35
+  C:1D97H         LINE#         36
+  C:1D9BH         LINE#         37
+  C:1DA0H         LINE#         38
+  C:1DA2H         LINE#         39
   -------         ENDPROC       _REVERSE_BITS
   -------         PROC          CLOSE_ALL_CALL_HOME
-  C:1FEFH         LINE#         43
-  C:1FEFH         LINE#         45
-  C:1FF1H         LINE#         46
-  C:1FF3H         LINE#         47
-  C:1FF5H         LINE#         48
-  C:1FF7H         LINE#         49
-  C:1FF9H         LINE#         50
-  C:1FFBH         LINE#         51
-  C:1FFDH         LINE#         52
-  C:1FFFH         LINE#         53
+  C:1E8CH         LINE#         43
+  C:1E8CH         LINE#         45
+  C:1E8EH         LINE#         46
+  C:1E90H         LINE#         47
+  C:1E92H         LINE#         48
+  C:1E94H         LINE#         49
+  C:1E96H         LINE#         50
+  C:1E98H         LINE#         51
+  C:1E9AH         LINE#         52
+  C:1E9CH         LINE#         53
   -------         ENDPROC       CLOSE_ALL_CALL_HOME
   -------         PROC          _CALL_HOME
   D:0007H         SYMBOL        ch
-  C:1AA9H         LINE#         65
-  C:1AA9H         LINE#         66
-  C:1AB8H         LINE#         67
-  C:1AB8H         LINE#         68
-  C:1ABAH         LINE#         69
-  C:1ABCH         LINE#         70
-  C:1ABEH         LINE#         71
-  C:1ABEH         LINE#         72
-  C:1AC0H         LINE#         73
-  C:1AC2H         LINE#         74
-  C:1AC4H         LINE#         75
-  C:1AC4H         LINE#         76
-  C:1AC6H         LINE#         77
-  C:1AC8H         LINE#         78
-  C:1ACAH         LINE#         79
-  C:1ACAH         LINE#         80
-  C:1ACCH         LINE#         81
-  C:1ACEH         LINE#         82
-  C:1ACEH         LINE#         83
-  C:1ACEH         LINE#         84
+  C:1977H         LINE#         65
+  C:1977H         LINE#         66
+  C:1986H         LINE#         67
+  C:1986H         LINE#         68
+  C:1988H         LINE#         69
+  C:198AH         LINE#         70
+  C:198CH         LINE#         71
+  C:198CH         LINE#         72
+  C:198EH         LINE#         73
+  C:1990H         LINE#         74
+  C:1992H         LINE#         75
+  C:1992H         LINE#         76
+  C:1994H         LINE#         77
+  C:1996H         LINE#         78
+  C:1998H         LINE#         79
+  C:1998H         LINE#         80
+  C:199AH         LINE#         81
+  C:199CH         LINE#         82
+  C:199CH         LINE#         83
+  C:199CH         LINE#         84
   -------         ENDPROC       _CALL_HOME
   -------         PROC          _OPEN_AUDIO_VIDEO_CH
   D:0007H         SYMBOL        ch
-  C:1E54H         LINE#         96
-  C:1E54H         LINE#         97
-  C:1E63H         LINE#         98
-  C:1E63H         LINE#         99
-  C:1E65H         LINE#         100
-  C:1E66H         LINE#         101
-  C:1E66H         LINE#         102
-  C:1E68H         LINE#         103
-  C:1E69H         LINE#         104
-  C:1E69H         LINE#         105
-  C:1E6BH         LINE#         106
-  C:1E6CH         LINE#         107
-  C:1E6CH         LINE#         108
-  C:1E6EH         LINE#         109
-  C:1E6EH         LINE#         110
-  C:1E6EH         LINE#         111
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 27
+  C:1CF1H         LINE#         96
+  C:1CF1H         LINE#         97
+  C:1D00H         LINE#         98
+  C:1D00H         LINE#         99
+  C:1D02H         LINE#         100
+  C:1D03H         LINE#         101
+  C:1D03H         LINE#         102
+  C:1D05H         LINE#         103
+  C:1D06H         LINE#         104
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 26
 
 
+  C:1D06H         LINE#         105
+  C:1D08H         LINE#         106
+  C:1D09H         LINE#         107
+  C:1D09H         LINE#         108
+  C:1D0BH         LINE#         109
+  C:1D0BH         LINE#         110
+  C:1D0BH         LINE#         111
   -------         ENDPROC       _OPEN_AUDIO_VIDEO_CH
   -------         PROC          _CLOSE_AUDIO_VIDEO_CH
   D:0007H         SYMBOL        ch
-  C:1CDEH         LINE#         122
-  C:1CDEH         LINE#         123
-  C:1CF0H         LINE#         124
-  C:1CF0H         LINE#         125
-  C:1CF2H         LINE#         126
-  C:1CF3H         LINE#         127
-  C:1CF3H         LINE#         128
-  C:1CF5H         LINE#         129
-  C:1CF6H         LINE#         130
-  C:1CF6H         LINE#         131
-  C:1CF8H         LINE#         132
-  C:1CF9H         LINE#         133
-  C:1CF9H         LINE#         134
-  C:1CFBH         LINE#         135
-  C:1CFCH         LINE#         136
-  C:1CFCH         LINE#         137
-  C:1CFEH         LINE#         138
-  C:1D00H         LINE#         139
-  C:1D02H         LINE#         140
-  C:1D04H         LINE#         141
-  C:1D04H         LINE#         142
-  C:1D04H         LINE#         143
+  C:1B7BH         LINE#         122
+  C:1B7BH         LINE#         123
+  C:1B8DH         LINE#         124
+  C:1B8DH         LINE#         125
+  C:1B8FH         LINE#         126
+  C:1B90H         LINE#         127
+  C:1B90H         LINE#         128
+  C:1B92H         LINE#         129
+  C:1B93H         LINE#         130
+  C:1B93H         LINE#         131
+  C:1B95H         LINE#         132
+  C:1B96H         LINE#         133
+  C:1B96H         LINE#         134
+  C:1B98H         LINE#         135
+  C:1B99H         LINE#         136
+  C:1B99H         LINE#         137
+  C:1B9BH         LINE#         138
+  C:1B9DH         LINE#         139
+  C:1B9FH         LINE#         140
+  C:1BA1H         LINE#         141
+  C:1BA1H         LINE#         142
+  C:1BA1H         LINE#         143
   -------         ENDPROC       _CLOSE_AUDIO_VIDEO_CH
   -------         PROC          INITPORT
-  C:17E9H         LINE#         155
-  C:17E9H         LINE#         156
-  C:17E9H         LINE#         158
-  C:17F5H         LINE#         159
-  C:17F7H         LINE#         160
-  C:17FDH         LINE#         161
-  C:17FFH         LINE#         162
-  C:1801H         LINE#         163
-  C:1803H         LINE#         164
-  C:1805H         LINE#         165
-  C:1807H         LINE#         166
-  C:1812H         LINE#         167
-  C:1814H         LINE#         168
-  C:1816H         LINE#         169
-  C:1818H         LINE#         170
-  C:181AH         LINE#         171
-  C:181CH         LINE#         172
-  C:181EH         LINE#         173
-  C:1820H         LINE#         174
-  C:1826H         LINE#         175
-  C:1828H         LINE#         178
-  C:182EH         LINE#         179
-  C:1834H         LINE#         180
-  C:183FH         LINE#         182
+  C:1625H         LINE#         155
+  C:1625H         LINE#         156
+  C:1625H         LINE#         158
+  C:1631H         LINE#         159
+  C:1633H         LINE#         160
+  C:1639H         LINE#         161
+  C:163BH         LINE#         162
+  C:163DH         LINE#         163
+  C:163FH         LINE#         164
+  C:1641H         LINE#         165
+  C:1643H         LINE#         166
+  C:164EH         LINE#         167
+  C:1650H         LINE#         168
+  C:1652H         LINE#         169
+  C:1654H         LINE#         170
+  C:1656H         LINE#         171
+  C:1658H         LINE#         172
+  C:165AH         LINE#         173
+  C:165CH         LINE#         174
+  C:1662H         LINE#         175
+  C:1664H         LINE#         178
+  C:166AH         LINE#         179
+  C:1670H         LINE#         180
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 27
+
+
+  C:167BH         LINE#         182
   -------         ENDPROC       INITPORT
   -------         PROC          L?0119
   -------         ENDPROC       L?0119
   -------         PROC          _GET_USER_DATA
   X:0214H         SYMBOL        addr
   X:0216H         SYMBOL        record
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 28
-
-
   -------         DO            
   X:0219H         SYMBOL        i
   -------         ENDDO         
-  C:189CH         LINE#         188
-  C:18ADH         LINE#         189
-  C:18ADH         LINE#         191
-  C:18B0H         LINE#         192
-  C:18E0H         LINE#         193
-  C:18ECH         LINE#         194
+  C:16D8H         LINE#         188
+  C:16E9H         LINE#         189
+  C:16E9H         LINE#         191
+  C:16ECH         LINE#         192
+  C:171CH         LINE#         193
+  C:1728H         LINE#         194
   -------         ENDPROC       _GET_USER_DATA
   -------         PROC          L?0120
   -------         ENDPROC       L?0120
@@ -1640,48 +1587,48 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         DO            
   X:0223H         SYMBOL        i
   -------         ENDDO         
-  C:18F1H         LINE#         196
-  C:1902H         LINE#         197
-  C:1902H         LINE#         199
-  C:1905H         LINE#         200
-  C:1933H         LINE#         201
-  C:193FH         LINE#         202
+  C:1780H         LINE#         196
+  C:1791H         LINE#         197
+  C:1791H         LINE#         199
+  C:1794H         LINE#         200
+  C:17C2H         LINE#         201
+  C:17CEH         LINE#         202
   -------         ENDPROC       _PROGRAM_RECORD
   -------         PROC          PROGRAM_BRANCH_ADDRESS
   -------         DO            
   X:021AH         SYMBOL        record
   -------         ENDDO         
-  C:1DDCH         LINE#         213
-  C:1DDCH         LINE#         214
-  C:1DDCH         LINE#         216
-  C:1DE4H         LINE#         217
-  C:1DE7H         LINE#         218
-  C:1DEBH         LINE#         219
-  C:1DEFH         LINE#         220
+  C:1C79H         LINE#         213
+  C:1C79H         LINE#         214
+  C:1C79H         LINE#         216
+  C:1C81H         LINE#         217
+  C:1C84H         LINE#         218
+  C:1C88H         LINE#         219
+  C:1C8CH         LINE#         220
   -------         ENDPROC       PROGRAM_BRANCH_ADDRESS
   -------         PROC          SAVE_USER_DATA
   -------         DO            
   X:0219H         SYMBOL        tmp
   -------         ENDDO         
-  C:16D3H         LINE#         224
-  C:16D3H         LINE#         225
-  C:16D3H         LINE#         226
-  C:16DDH         LINE#         227
-  C:16E4H         LINE#         228
-  C:16EBH         LINE#         229
-  C:16F4H         LINE#         230
-  C:16FDH         LINE#         231
-  C:170AH         LINE#         232
-  C:1717H         LINE#         233
-  C:171AH         LINE#         234
-  C:1727H         LINE#         235
+  C:150FH         LINE#         224
+  C:150FH         LINE#         225
+  C:150FH         LINE#         226
+  C:1519H         LINE#         227
+  C:1520H         LINE#         228
+  C:1527H         LINE#         229
+  C:1530H         LINE#         230
+  C:1539H         LINE#         231
+  C:1546H         LINE#         232
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 28
+
+
+  C:1553H         LINE#         233
+  C:1556H         LINE#         234
+  C:1563H         LINE#         235
   -------         ENDPROC       SAVE_USER_DATA
   -------         PROC          RESET_BRANCH_ROOMS
   C:000EH         LINE#         238
   C:000EH         LINE#         239
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 29
-
-
   C:000EH         LINE#         240
   C:0013H         LINE#         241
   C:0017H         LINE#         242
@@ -1697,131 +1644,131 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   X:020FH         SYMBOL        record
   X:0213H         SYMBOL        tmp
   -------         ENDDO         
-  C:0DCBH         LINE#         251
-  C:0DCBH         LINE#         252
-  C:0DCBH         LINE#         255
-  C:0DD4H         LINE#         256
-  C:0DE8H         LINE#         257
-  C:0DE8H         LINE#         258
-  C:0DEAH         LINE#         260
-  C:0DEAH         LINE#         262
-  C:0DF3H         LINE#         263
-  C:0E00H         LINE#         264
-  C:0E0DH         LINE#         265
-  C:0E1AH         LINE#         266
-  C:0E27H         LINE#         267
-  C:0E49H         LINE#         268
-  C:0E49H         LINE#         269
-  C:0E55H         LINE#         270
-  C:0E58H         LINE#         271
-  C:0E58H         LINE#         272
-  C:0E6EH         LINE#         273
-  C:0E6EH         LINE#         275
-  C:0E78H         LINE#         276
-  C:0E7FH         LINE#         277
-  C:0E82H         LINE#         278
-  C:0E8CH         LINE#         279
-  C:0E8CH         LINE#         281
-  C:0E8FH         LINE#         282
-  C:0E8FH         LINE#         283
+  C:0C07H         LINE#         251
+  C:0C07H         LINE#         252
+  C:0C07H         LINE#         255
+  C:0C10H         LINE#         256
+  C:0C24H         LINE#         257
+  C:0C24H         LINE#         258
+  C:0C26H         LINE#         260
+  C:0C26H         LINE#         262
+  C:0C2FH         LINE#         263
+  C:0C3CH         LINE#         264
+  C:0C49H         LINE#         265
+  C:0C56H         LINE#         266
+  C:0C63H         LINE#         267
+  C:0C85H         LINE#         268
+  C:0C85H         LINE#         269
+  C:0C91H         LINE#         270
+  C:0C94H         LINE#         271
+  C:0C94H         LINE#         272
+  C:0CAAH         LINE#         273
+  C:0CAAH         LINE#         275
+  C:0CB4H         LINE#         276
+  C:0CBBH         LINE#         277
+  C:0CBEH         LINE#         278
+  C:0CC8H         LINE#         279
+  C:0CC8H         LINE#         281
+  C:0CCBH         LINE#         282
+  C:0CCBH         LINE#         283
   -------         ENDPROC       LOAD_BRANCH_ROOMS
   -------         PROC          USER_DATA_INIT
-  C:1E37H         LINE#         285
-  C:1E37H         LINE#         286
-  C:1E37H         LINE#         287
-  C:1E3DH         LINE#         288
-  C:1E40H         LINE#         289
+  C:1CD4H         LINE#         285
+  C:1CD4H         LINE#         286
+  C:1CD4H         LINE#         287
+  C:1CDAH         LINE#         288
+  C:1CDDH         LINE#         289
   -------         ENDPROC       USER_DATA_INIT
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 29
+
+
   -------         PROC          UPDATE_BRANCH_TARGET
   -------         DO            
   X:020EH         SYMBOL        previous
   -------         ENDDO         
-  C:0E90H         LINE#         293
-  C:0E90H         LINE#         294
-  C:0E90H         LINE#         295
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 30
-
-
-  C:0E98H         LINE#         296
-  C:0E9BH         LINE#         297
-  C:0EA7H         LINE#         298
-  C:0EBBH         LINE#         299
-  C:0EBBH         LINE#         300
-  C:0EC2H         LINE#         301
-  C:0EF5H         LINE#         302
-  C:0EF8H         LINE#         303
-  C:0EF8H         LINE#         304
-  C:0F00H         LINE#         305
-  C:0F03H         LINE#         306
-  C:0F44H         LINE#         307
-  C:0F44H         LINE#         308
-  C:0F4CH         LINE#         309
-  C:0F4FH         LINE#         310
-  C:0F4FH         LINE#         311
-  C:0F51H         LINE#         312
+  C:0CCCH         LINE#         293
+  C:0CCCH         LINE#         294
+  C:0CCCH         LINE#         295
+  C:0CD4H         LINE#         296
+  C:0CD7H         LINE#         297
+  C:0CE3H         LINE#         298
+  C:0CF7H         LINE#         299
+  C:0CF7H         LINE#         300
+  C:0CFEH         LINE#         301
+  C:0D31H         LINE#         302
+  C:0D34H         LINE#         303
+  C:0D34H         LINE#         304
+  C:0D3CH         LINE#         305
+  C:0D3FH         LINE#         306
+  C:0D80H         LINE#         307
+  C:0D80H         LINE#         308
+  C:0D88H         LINE#         309
+  C:0D8BH         LINE#         310
+  C:0D8BH         LINE#         311
+  C:0D8DH         LINE#         312
   -------         ENDPROC       UPDATE_BRANCH_TARGET
   -------         PROC          GET_UART_TX_BUF
   -------         DO            
   D:0006H         SYMBOL        tByte
   -------         ENDDO         
-  C:1E6FH         LINE#         321
-  C:1E6FH         LINE#         324
-  C:1E7FH         LINE#         325
-  C:1E87H         LINE#         326
-  C:1E89H         LINE#         327
+  C:1D0CH         LINE#         321
+  C:1D0CH         LINE#         324
+  C:1D1CH         LINE#         325
+  C:1D24H         LINE#         326
+  C:1D26H         LINE#         327
   -------         ENDPROC       GET_UART_TX_BUF
   -------         PROC          _POST_UART_RX_BUF
   D:0007H         SYMBOL        tByte
-  C:1EA4H         LINE#         329
-  C:1EA4H         LINE#         330
-  C:1EB4H         LINE#         331
-  C:1EBCH         LINE#         332
+  C:1D41H         LINE#         329
+  C:1D41H         LINE#         330
+  C:1D51H         LINE#         331
+  C:1D59H         LINE#         332
   -------         ENDPROC       _POST_UART_RX_BUF
   -------         PROC          INT_UART1
-  C:1842H         LINE#         344
-  C:1851H         LINE#         346
-  C:1853H         LINE#         347
-  C:1856H         LINE#         349
-  C:1859H         LINE#         350
-  C:1859H         LINE#         351
-  C:185BH         LINE#         352
-  C:1867H         LINE#         353
-  C:186CH         LINE#         354
-  C:1870H         LINE#         355
-  C:1872H         LINE#         356
-  C:1874H         LINE#         357
-  C:1879H         LINE#         358
-  C:187FH         LINE#         359
-  C:187FH         LINE#         360
-  C:187FH         LINE#         361
-  C:1882H         LINE#         362
-  C:1882H         LINE#         363
-  C:1884H         LINE#         364
-  C:1889H         LINE#         365
-  C:1889H         LINE#         366
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 31
+  C:167EH         LINE#         344
+  C:168DH         LINE#         346
+  C:168FH         LINE#         347
+  C:1692H         LINE#         349
+  C:1695H         LINE#         350
+  C:1695H         LINE#         351
+  C:1697H         LINE#         352
+  C:16A3H         LINE#         353
+  C:16A8H         LINE#         354
+  C:16ACH         LINE#         355
+  C:16AEH         LINE#         356
+  C:16B0H         LINE#         357
+  C:16B5H         LINE#         358
+  C:16BBH         LINE#         359
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 30
 
 
-  C:188BH         LINE#         367
+  C:16BBH         LINE#         360
+  C:16BBH         LINE#         361
+  C:16BEH         LINE#         362
+  C:16BEH         LINE#         363
+  C:16C0H         LINE#         364
+  C:16C5H         LINE#         365
+  C:16C5H         LINE#         366
+  C:16C7H         LINE#         367
   -------         ENDPROC       INT_UART1
   -------         PROC          _POST_UART_TX_BUF
   D:0007H         SYMBOL        tByte
-  C:1EBDH         LINE#         371
-  C:1EBDH         LINE#         373
-  C:1ECDH         LINE#         374
-  C:1ED5H         LINE#         375
+  C:1D5AH         LINE#         371
+  C:1D5AH         LINE#         373
+  C:1D6AH         LINE#         374
+  C:1D72H         LINE#         375
   -------         ENDPROC       _POST_UART_TX_BUF
   -------         PROC          _UART1SENDBYTE
   D:0007H         SYMBOL        tByte
-  C:2000H         LINE#         384
-  C:2000H         LINE#         385
-  C:2000H         LINE#         386
-  C:2003H         LINE#         387
-  C:2009H         LINE#         388
-  C:200CH         LINE#         389
-  C:200EH         LINE#         390
-  C:2010H         LINE#         391
-  C:2010H         LINE#         392
+  C:1E9DH         LINE#         384
+  C:1E9DH         LINE#         385
+  C:1E9DH         LINE#         386
+  C:1EA0H         LINE#         387
+  C:1EA6H         LINE#         388
+  C:1EA9H         LINE#         389
+  C:1EABH         LINE#         390
+  C:1EADH         LINE#         391
+  C:1EADH         LINE#         392
   -------         ENDPROC       _UART1SENDBYTE
   -------         PROC          L?0121
   -------         ENDPROC       L?0121
@@ -1831,87 +1778,90 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         DO            
   D:0005H         SYMBOL        i
   -------         ENDDO         
-  C:1796H         LINE#         394
-  C:17A3H         LINE#         396
-  C:17AAH         LINE#         397
-  C:17AAH         LINE#         398
-  C:17B6H         LINE#         399
-  C:17D6H         LINE#         400
-  C:17DEH         LINE#         401
-  C:17E0H         LINE#         402
-  C:17E3H         LINE#         403
-  C:17E3H         LINE#         404
-  C:17E6H         LINE#         405
-  C:17E8H         LINE#         406
+  C:15D2H         LINE#         394
+  C:15DFH         LINE#         396
+  C:15E6H         LINE#         397
+  C:15E6H         LINE#         398
+  C:15F2H         LINE#         399
+  C:1612H         LINE#         400
+  C:161AH         LINE#         401
+  C:161CH         LINE#         402
+  C:161FH         LINE#         403
+  C:161FH         LINE#         404
+  C:1622H         LINE#         405
+  C:1624H         LINE#         406
   -------         ENDPROC       _GET_UART_RX_BUF
   -------         PROC          _SEND_CAN_CMD_ENCODE
   D:0004H         SYMBOL        cmd
   D:0005H         SYMBOL        data1
   D:0003H         SYMBOL        data2
-  X:022BH         SYMBOL        data3
-  X:022CH         SYMBOL        data4
+  X:0222H         SYMBOL        data3
+  X:0223H         SYMBOL        data4
   -------         DO            
   D:0002H         SYMBOL        length
-  X:022DH         SYMBOL        check_code
-  X:022EH         SYMBOL        data1_null
-  X:022FH         SYMBOL        data2_null
-  X:0230H         SYMBOL        data3_null
-  X:0231H         SYMBOL        data4_null
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 31
+
+
+  X:0224H         SYMBOL        check_code
+  X:0225H         SYMBOL        data1_null
+  X:0226H         SYMBOL        data2_null
+  X:0227H         SYMBOL        data3_null
+  X:0228H         SYMBOL        data4_null
   -------         ENDDO         
-  C:0CFFH         LINE#         420
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 32
-
-
-  C:0D01H         LINE#         422
-  C:0D03H         LINE#         423
-  C:0D08H         LINE#         426
-  C:0D0CH         LINE#         427
-  C:0D0DH         LINE#         428
-  C:0D10H         LINE#         429
-  C:0D12H         LINE#         430
-  C:0D14H         LINE#         431
-  C:0D19H         LINE#         432
-  C:0D19H         LINE#         434
-  C:0D21H         LINE#         435
-  C:0D22H         LINE#         436
-  C:0D27H         LINE#         437
-  C:0D29H         LINE#         438
-  C:0D2BH         LINE#         439
-  C:0D30H         LINE#         440
-  C:0D30H         LINE#         442
-  C:0D3BH         LINE#         443
-  C:0D3CH         LINE#         444
-  C:0D41H         LINE#         445
-  C:0D43H         LINE#         446
-  C:0D48H         LINE#         447
-  C:0D4DH         LINE#         448
-  C:0D4DH         LINE#         450
-  C:0D54H         LINE#         451
-  C:0D55H         LINE#         452
-  C:0D5AH         LINE#         453
-  C:0D5CH         LINE#         454
-  C:0D61H         LINE#         455
-  C:0D66H         LINE#         456
-  C:0D66H         LINE#         458
-  C:0D76H         LINE#         460
-  C:0D7BH         LINE#         461
-  C:0D80H         LINE#         462
-  C:0D85H         LINE#         463
-  C:0D8BH         LINE#         464
-  C:0D90H         LINE#         465
-  C:0D90H         LINE#         466
-  C:0D96H         LINE#         467
-  C:0D9BH         LINE#         468
-  C:0D9BH         LINE#         469
-  C:0DA1H         LINE#         470
-  C:0DA9H         LINE#         471
-  C:0DA9H         LINE#         472
-  C:0DAFH         LINE#         473
-  C:0DB7H         LINE#         474
-  C:0DB7H         LINE#         475
-  C:0DBFH         LINE#         476
-  C:0DC4H         LINE#         477
+  C:0B3BH         LINE#         420
+  C:0B3DH         LINE#         422
+  C:0B3FH         LINE#         423
+  C:0B44H         LINE#         426
+  C:0B48H         LINE#         427
+  C:0B49H         LINE#         428
+  C:0B4CH         LINE#         429
+  C:0B4EH         LINE#         430
+  C:0B50H         LINE#         431
+  C:0B55H         LINE#         432
+  C:0B55H         LINE#         434
+  C:0B5DH         LINE#         435
+  C:0B5EH         LINE#         436
+  C:0B63H         LINE#         437
+  C:0B65H         LINE#         438
+  C:0B67H         LINE#         439
+  C:0B6CH         LINE#         440
+  C:0B6CH         LINE#         442
+  C:0B77H         LINE#         443
+  C:0B78H         LINE#         444
+  C:0B7DH         LINE#         445
+  C:0B7FH         LINE#         446
+  C:0B84H         LINE#         447
+  C:0B89H         LINE#         448
+  C:0B89H         LINE#         450
+  C:0B90H         LINE#         451
+  C:0B91H         LINE#         452
+  C:0B96H         LINE#         453
+  C:0B98H         LINE#         454
+  C:0B9DH         LINE#         455
+  C:0BA2H         LINE#         456
+  C:0BA2H         LINE#         458
+  C:0BB2H         LINE#         460
+  C:0BB7H         LINE#         461
+  C:0BBCH         LINE#         462
+  C:0BC1H         LINE#         463
+  C:0BC7H         LINE#         464
+  C:0BCCH         LINE#         465
+  C:0BCCH         LINE#         466
+  C:0BD2H         LINE#         467
+  C:0BD7H         LINE#         468
+  C:0BD7H         LINE#         469
+  C:0BDDH         LINE#         470
+  C:0BE5H         LINE#         471
+  C:0BE5H         LINE#         472
+  C:0BEBH         LINE#         473
+  C:0BF3H         LINE#         474
+  C:0BF3H         LINE#         475
+  C:0BFBH         LINE#         476
+  C:0C00H         LINE#         477
   -------         ENDPROC       _SEND_CAN_CMD_ENCODE
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 32
+
+
   -------         PROC          _RECEIVE_CAN_CMD_DECODE
   X:0213H         SYMBOL        cmd
   X:0216H         SYMBOL        data1
@@ -1919,9 +1869,6 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   X:021CH         SYMBOL        data3
   X:021FH         SYMBOL        data4
   -------         DO            
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 33
-
-
   X:0222H         SYMBOL        length
   X:0223H         SYMBOL        check
   X:0224H         SYMBOL        temp_buf
@@ -1972,6 +1919,9 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   C:0558H         LINE#         542
   C:0590H         LINE#         543
   C:0593H         LINE#         544
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 33
+
+
   C:0593H         LINE#         545
   C:05A7H         LINE#         546
   C:05BBH         LINE#         547
@@ -1979,9 +1929,6 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   C:05E3H         LINE#         549
   C:05F7H         LINE#         550
   C:064FH         LINE#         551
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 34
-
-
   C:064FH         LINE#         552
   C:064FH         LINE#         554
   C:0665H         LINE#         555
@@ -2000,171 +1947,171 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00C0H         PUBLIC        XICON
   D:00B0H         PUBLIC        P3
   D:00E8H         PUBLIC        P4
-  X:0234H         PUBLIC        Timer
+  X:0233H         PUBLIC        Timer
   D:00F8H         PUBLIC        P5
   D:00F8H         PUBLIC        P6
   D:00E1H         PUBLIC        WDTCR
   D:00ACH         PUBLIC        SFRPI
   D:00F8H         PUBLIC        P7
   D:00A8H         PUBLIC        IE
-  C:1DBAH         PUBLIC        _Timer0_Interrupt_Enable
+  C:1C57H         PUBLIC        _Timer0_Interrupt_Enable
   D:00B8H         PUBLIC        IP0L
-  X:0248H         PUBLIC        tick_10msec
+  X:0247H         PUBLIC        tick_10msec
   D:00D8H         PUBLIC        CCON
-  C:1FCBH         PUBLIC        _kill_timer
+  C:1E68H         PUBLIC        _kill_timer
   D:0089H         PUBLIC        TMOD
   D:0088H         PUBLIC        TCON
-  C:1731H         PUBLIC        TIMER0_Int
+  C:156DH         PUBLIC        TIMER0_Int
   D:00F0H         PUBLIC        B
-  C:2045H         SYMBOL        _?ix1000
+  C:1EE2H         SYMBOL        _?ix1000
   D:00E0H         PUBLIC        ACC
-  C:10B4H         PUBLIC        sys_timer_check
+  C:0EF0H         PUBLIC        sys_timer_check
   B:00A8H.1       PUBLIC        ET0
-  C:1F36H         PUBLIC        _sys_timer_process
+  C:1DD3H         PUBLIC        _sys_timer_process
   D:008CH         PUBLIC        TH0
   D:008AH         PUBLIC        TL0
-  C:1B76H         PUBLIC        _set_timer
-  C:1CB6H         PUBLIC        _delay_ms
+  C:1A44H         PUBLIC        _set_timer
+  C:1B53H         PUBLIC        _delay_ms
   B:0088H.4       PUBLIC        TR0
-  X:024AH         PUBLIC        cpu_count
-  C:1940H         SYMBOL        system_cpu_count
+  X:0249H         PUBLIC        cpu_count
+  C:17CFH         SYMBOL        system_cpu_count
   D:0098H         PUBLIC        S0CON
   D:0098H         PUBLIC        S1CON
   D:0098H         PUBLIC        S2CON
   D:00C8H         PUBLIC        T2CON
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 34
+
+
   D:0098H         PUBLIC        S3CON
   D:00C8H         PUBLIC        T3CON
   D:00C8H         PUBLIC        T4CON
-  C:1F4DH         PUBLIC        set_timer_init
-  X:024EH         PUBLIC        tick_1msec
+  C:1DEAH         PUBLIC        set_timer_init
+  X:024DH         PUBLIC        tick_1msec
   D:00C8H         PUBLIC        T5CON
   D:00C8H         PUBLIC        T6CON
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 35
-
-
   D:00D0H         PUBLIC        PSW
-  X:0250H         PUBLIC        timer0_cnt
+  X:024FH         PUBLIC        timer0_cnt
   -------         PROC          _TIMER0_INTERRUPT_ENABLE
   D:0006H         SYMBOL        uSecTime
-  C:1DBAH         LINE#         18
-  C:1DBAH         LINE#         19
-  C:1DBAH         LINE#         20
-  C:1DBDH         LINE#         21
-  C:1DCAH         LINE#         23
-  C:1DD5H         LINE#         24
-  C:1DD7H         LINE#         26
-  C:1DD9H         LINE#         27
-  C:1DDBH         LINE#         28
+  C:1C57H         LINE#         18
+  C:1C57H         LINE#         19
+  C:1C57H         LINE#         20
+  C:1C5AH         LINE#         21
+  C:1C67H         LINE#         23
+  C:1C72H         LINE#         24
+  C:1C74H         LINE#         26
+  C:1C76H         LINE#         27
+  C:1C78H         LINE#         28
   -------         ENDPROC       _TIMER0_INTERRUPT_ENABLE
   -------         PROC          TIMER0_INT
   -------         DO            
   D:0005H         SYMBOL        sfrpi_backup
-  X:0232H         SYMBOL        count10ms
+  X:0231H         SYMBOL        count10ms
   -------         ENDDO         
-  C:1731H         LINE#         33
-  C:1744H         LINE#         38
-  C:1746H         LINE#         39
-  C:1751H         LINE#         40
-  C:1753H         LINE#         42
-  C:175BH         LINE#         44
-  C:1765H         LINE#         45
-  C:1765H         LINE#         46
-  C:1770H         LINE#         47
-  C:1770H         LINE#         48
-  C:1772H         LINE#         49
-  C:1779H         LINE#         50
-  C:1779H         LINE#         51
-  C:1779H         LINE#         53
-  C:177DH         LINE#         54
+  C:156DH         LINE#         33
+  C:1580H         LINE#         38
+  C:1582H         LINE#         39
+  C:158DH         LINE#         40
+  C:158FH         LINE#         42
+  C:1597H         LINE#         44
+  C:15A1H         LINE#         45
+  C:15A1H         LINE#         46
+  C:15ACH         LINE#         47
+  C:15ACH         LINE#         48
+  C:15AEH         LINE#         49
+  C:15B5H         LINE#         50
+  C:15B5H         LINE#         51
+  C:15B5H         LINE#         53
+  C:15B9H         LINE#         54
   -------         ENDPROC       TIMER0_INT
   -------         PROC          SET_TIMER_INIT
-  C:1F4DH         LINE#         59
-  C:1F4DH         LINE#         60
-  C:1F4DH         LINE#         61
-  C:1F54H         LINE#         62
+  C:1DEAH         LINE#         59
+  C:1DEAH         LINE#         60
+  C:1DEAH         LINE#         61
+  C:1DF1H         LINE#         62
   -------         ENDPROC       SET_TIMER_INIT
   -------         PROC          _SET_TIMER
   X:0215H         SYMBOL        id
   D:0004H         SYMBOL        Interval
   D:0001H         SYMBOL        func
-  C:1B76H         LINE#         65
-  C:1B7BH         LINE#         66
-  C:1B7BH         LINE#         67
-  C:1B91H         LINE#         68
-  C:1BA7H         LINE#         69
+  C:1A44H         LINE#         65
+  C:1A49H         LINE#         66
+  C:1A49H         LINE#         67
+  C:1A5FH         LINE#         68
+  C:1A75H         LINE#         69
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 35
+
+
   -------         ENDPROC       _SET_TIMER
   -------         PROC          _KILL_TIMER
   D:0007H         SYMBOL        id
-  C:1FCBH         LINE#         71
-  C:1FCBH         LINE#         72
-  C:1FCBH         LINE#         73
-  C:1FDDH         LINE#         74
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 36
-
-
+  C:1E68H         LINE#         71
+  C:1E68H         LINE#         72
+  C:1E68H         LINE#         73
+  C:1E7AH         LINE#         74
   -------         ENDPROC       _KILL_TIMER
   -------         PROC          SYSTEM_CPU_COUNT
-  C:1940H         LINE#         78
-  C:1940H         LINE#         79
-  C:194AH         LINE#         80
-  C:1951H         LINE#         81
-  C:196EH         LINE#         82
-  C:198AH         LINE#         83
-  C:198AH         LINE#         84
-  C:1991H         LINE#         85
-  C:1991H         LINE#         86
-  C:1991H         LINE#         87
+  C:17CFH         LINE#         78
+  C:17CFH         LINE#         79
+  C:17D9H         LINE#         80
+  C:17E0H         LINE#         81
+  C:17FDH         LINE#         82
+  C:1819H         LINE#         83
+  C:1819H         LINE#         84
+  C:1820H         LINE#         85
+  C:1820H         LINE#         86
+  C:1820H         LINE#         87
   -------         ENDPROC       SYSTEM_CPU_COUNT
   -------         PROC          SYS_TIMER_CHECK
   -------         DO            
   X:020EH         SYMBOL        id
-  X:0233H         SYMBOL        t100m
+  X:0232H         SYMBOL        t100m
   X:020FH         SYMBOL        event
   -------         ENDDO         
-  C:10B4H         LINE#         97
-  C:10B4H         LINE#         98
-  C:10B4H         LINE#         101
-  C:10C7H         LINE#         103
-  C:10CAH         LINE#         105
-  C:10D7H         LINE#         109
-  C:10DEH         LINE#         110
-  C:10E9H         LINE#         111
-  C:10E9H         LINE#         112
-  C:10EBH         LINE#         113
-  C:10EEH         LINE#         114
-  C:10EEH         LINE#         116
-  C:10FDH         LINE#         117
-  C:10FDH         LINE#         118
-  C:1112H         LINE#         119
-  C:1112H         LINE#         120
-  C:112AH         LINE#         121
-  C:113FH         LINE#         122
-  C:113FH         LINE#         123
-  C:1145H         LINE#         124
-  C:1152H         LINE#         125
-  C:115BH         LINE#         126
-  C:115BH         LINE#         127
-  C:115BH         LINE#         128
-  C:1163H         LINE#         129
+  C:0EF0H         LINE#         97
+  C:0EF0H         LINE#         98
+  C:0EF0H         LINE#         101
+  C:0F03H         LINE#         103
+  C:0F06H         LINE#         105
+  C:0F13H         LINE#         109
+  C:0F1AH         LINE#         110
+  C:0F25H         LINE#         111
+  C:0F25H         LINE#         112
+  C:0F27H         LINE#         113
+  C:0F2AH         LINE#         114
+  C:0F2AH         LINE#         116
+  C:0F39H         LINE#         117
+  C:0F39H         LINE#         118
+  C:0F4EH         LINE#         119
+  C:0F4EH         LINE#         120
+  C:0F66H         LINE#         121
+  C:0F7BH         LINE#         122
+  C:0F7BH         LINE#         123
+  C:0F81H         LINE#         124
+  C:0F8EH         LINE#         125
+  C:0F97H         LINE#         126
+  C:0F97H         LINE#         127
+  C:0F97H         LINE#         128
+  C:0F9FH         LINE#         129
   -------         ENDPROC       SYS_TIMER_CHECK
   -------         PROC          _SYS_TIMER_PROCESS
   D:0007H         SYMBOL        id
-  C:1F36H         LINE#         131
-  C:1F36H         LINE#         133
+  C:1DD3H         LINE#         131
+  C:1DD3H         LINE#         133
   -------         ENDPROC       _SYS_TIMER_PROCESS
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 36
+
+
   -------         PROC          _DELAY_MS
   D:0006H         SYMBOL        time
   -------         DO            
-  X:0256H         SYMBOL        old_time
+  X:0255H         SYMBOL        old_time
   -------         ENDDO         
-  C:1CB6H         LINE#         137
-  C:1CB6H         LINE#         138
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 37
-
-
-  C:1CB6H         LINE#         139
-  C:1CC5H         LINE#         141
-  C:1CDDH         LINE#         142
+  C:1B53H         LINE#         137
+  C:1B53H         LINE#         138
+  C:1B53H         LINE#         139
+  C:1B62H         LINE#         141
+  C:1B7AH         LINE#         142
   -------         ENDPROC       _DELAY_MS
   -------         ENDMOD        INTERRUPT
 
@@ -2180,17 +2127,17 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   D:00F8H         PUBLIC        P6
   D:00A8H         PUBLIC        IE
   D:00B8H         PUBLIC        IP0L
-  C:1E8AH         PUBLIC        _IAP_Program
+  C:1D27H         PUBLIC        _IAP_Program
   D:00D8H         PUBLIC        CCON
   D:00E6H         PUBLIC        SCMD
-  C:1F79H         PUBLIC        _IAP_Erase
-  C:1F63H         PUBLIC        _PageP_Read
+  C:1E16H         PUBLIC        _IAP_Erase
+  C:1E00H         PUBLIC        _PageP_Read
   D:00E3H         PUBLIC        IFADRH
   D:00E5H         PUBLIC        IFMT
   D:00E4H         PUBLIC        IFADRL
   D:0088H         PUBLIC        TCON
-  C:1F1EH         PUBLIC        _IAP_Read
-  C:1F06H         PUBLIC        _PageP_Write
+  C:1DBBH         PUBLIC        _IAP_Read
+  C:1DA3H         PUBLIC        _PageP_Write
   D:00E2H         PUBLIC        IFD
   D:0098H         PUBLIC        S0CON
   D:0098H         PUBLIC        S1CON
@@ -2200,68 +2147,68 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         PROC          _PAGEP_WRITE
   D:0007H         SYMBOL        Addr
   D:0005H         SYMBOL        Data
-  C:1F06H         LINE#         50
-  C:1F06H         LINE#         51
-  C:1F06H         LINE#         52
-  C:1F09H         LINE#         53
-  C:1F0BH         LINE#         54
-  C:1F0FH         LINE#         55
-  C:1F12H         LINE#         56
-  C:1F15H         LINE#         57
-  C:1F18H         LINE#         58
-  C:1F1BH         LINE#         59
-  C:1F1DH         LINE#         60
+  C:1DA3H         LINE#         50
+  C:1DA3H         LINE#         51
+  C:1DA3H         LINE#         52
+  C:1DA6H         LINE#         53
+  C:1DA8H         LINE#         54
+  C:1DACH         LINE#         55
+  C:1DAFH         LINE#         56
+  C:1DB2H         LINE#         57
+  C:1DB5H         LINE#         58
+  C:1DB8H         LINE#         59
+  C:1DBAH         LINE#         60
   -------         ENDPROC       _PAGEP_WRITE
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 37
+
+
   -------         PROC          _PAGEP_READ
   D:0007H         SYMBOL        Addr
   -------         DO            
   D:0007H         SYMBOL        Data
   -------         ENDDO         
-  C:1F63H         LINE#         62
-  C:1F63H         LINE#         63
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 38
-
-
-  C:1F63H         LINE#         66
-  C:1F66H         LINE#         67
-  C:1F68H         LINE#         68
-  C:1F6BH         LINE#         69
-  C:1F6EH         LINE#         70
-  C:1F71H         LINE#         71
-  C:1F74H         LINE#         72
-  C:1F76H         LINE#         73
-  C:1F78H         LINE#         75
-  C:1F78H         LINE#         76
+  C:1E00H         LINE#         62
+  C:1E00H         LINE#         63
+  C:1E00H         LINE#         66
+  C:1E03H         LINE#         67
+  C:1E05H         LINE#         68
+  C:1E08H         LINE#         69
+  C:1E0BH         LINE#         70
+  C:1E0EH         LINE#         71
+  C:1E11H         LINE#         72
+  C:1E13H         LINE#         73
+  C:1E15H         LINE#         75
+  C:1E15H         LINE#         76
   -------         ENDPROC       _PAGEP_READ
   -------         PROC          _IAP_ERASE
   D:0007H         SYMBOL        AddrH
   D:0005H         SYMBOL        AddrL
-  C:1F79H         LINE#         94
-  C:1F79H         LINE#         95
-  C:1F79H         LINE#         96
-  C:1F7BH         LINE#         97
-  C:1F7FH         LINE#         98
-  C:1F82H         LINE#         99
-  C:1F85H         LINE#         100
-  C:1F88H         LINE#         101
-  C:1F8BH         LINE#         102
-  C:1F8EH         LINE#         103
+  C:1E16H         LINE#         94
+  C:1E16H         LINE#         95
+  C:1E16H         LINE#         96
+  C:1E18H         LINE#         97
+  C:1E1CH         LINE#         98
+  C:1E1FH         LINE#         99
+  C:1E22H         LINE#         100
+  C:1E25H         LINE#         101
+  C:1E28H         LINE#         102
+  C:1E2BH         LINE#         103
   -------         ENDPROC       _IAP_ERASE
   -------         PROC          _IAP_PROGRAM
   D:0007H         SYMBOL        AddrH
   D:0005H         SYMBOL        AddrL
   D:0003H         SYMBOL        Dta
-  C:1E8AH         LINE#         105
-  C:1E8AH         LINE#         106
-  C:1E8AH         LINE#         107
-  C:1E8CH         LINE#         108
-  C:1E90H         LINE#         109
-  C:1E94H         LINE#         110
-  C:1E97H         LINE#         111
-  C:1E9AH         LINE#         112
-  C:1E9DH         LINE#         113
-  C:1EA0H         LINE#         114
-  C:1EA3H         LINE#         115
+  C:1D27H         LINE#         105
+  C:1D27H         LINE#         106
+  C:1D27H         LINE#         107
+  C:1D29H         LINE#         108
+  C:1D2DH         LINE#         109
+  C:1D31H         LINE#         110
+  C:1D34H         LINE#         111
+  C:1D37H         LINE#         112
+  C:1D3AH         LINE#         113
+  C:1D3DH         LINE#         114
+  C:1D40H         LINE#         115
   -------         ENDPROC       _IAP_PROGRAM
   -------         PROC          _IAP_READ
   D:0007H         SYMBOL        AddrH
@@ -2269,21 +2216,21 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         DO            
   D:0007H         SYMBOL        Dta
   -------         ENDDO         
-  C:1F1EH         LINE#         117
-  C:1F1EH         LINE#         118
-  C:1F1EH         LINE#         121
-  C:1F20H         LINE#         122
-  C:1F24H         LINE#         123
-  C:1F27H         LINE#         124
-  C:1F2AH         LINE#         125
-  C:1F2DH         LINE#         126
-  C:1F30H         LINE#         127
-  C:1F33H         LINE#         129
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 39
+  C:1DBBH         LINE#         117
+  C:1DBBH         LINE#         118
+  C:1DBBH         LINE#         121
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 38
 
 
-  C:1F35H         LINE#         130
-  C:1F35H         LINE#         131
+  C:1DBDH         LINE#         122
+  C:1DC1H         LINE#         123
+  C:1DC4H         LINE#         124
+  C:1DC7H         LINE#         125
+  C:1DCAH         LINE#         126
+  C:1DCDH         LINE#         127
+  C:1DD0H         LINE#         129
+  C:1DD2H         LINE#         130
+  C:1DD2H         LINE#         131
   -------         ENDPROC       _IAP_READ
   -------         ENDMOD        DRV_IAP
 
@@ -2332,15 +2279,15 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         ENDMOD        ?C?ISTOPTR
 
   -------         MODULE        ?C?LNEG
+BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  19:21:51  PAGE 39
+
+
   C:02FEH         PUBLIC        ?C?LNEG
   -------         ENDMOD        ?C?LNEG
 
   -------         MODULE        ?C?ULCMP
   C:030CH         PUBLIC        ?C?ULCMP
   -------         ENDMOD        ?C?ULCMP
-
-BL51 BANKED LINKER/LOCATER V6.22                                                      12/18/2026  14:41:19  PAGE 40
-
 
   -------         MODULE        ?C?LSTXDATA
   C:031DH         PUBLIC        ?C?LSTXDATA
@@ -2360,9 +2307,9 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
   -------         ENDMOD        ?C?ICALL
 
   -------         MODULE        RAND
-  X:0252H         PUBLIC        ?SRAND?BYTE
-  C:1992H         PUBLIC        RAND
-  C:19D0H         PUBLIC        _SRAND
+  X:0251H         PUBLIC        ?SRAND?BYTE
+  C:1821H         PUBLIC        RAND
+  C:185FH         PUBLIC        _SRAND
   -------         ENDMOD        RAND
 
   -------         MODULE        ?C?MEMSET
@@ -2385,5 +2332,5 @@ SYMBOL TABLE OF MODULE:  .\OBJ\kevin (MAIN)
 *** WARNING L16: UNCALLED SEGMENT, IGNORED FOR OVERLAY PROCESS
     SEGMENT: ?PR?_DELAY_MS?INTERRUPT
 
-Program Size: data=9.0 xdata=600 code=8274
+Program Size: data=9.0 xdata=599 code=7919
 LINK/LOCATE RUN COMPLETE.  4 WARNING(S),  0 ERROR(S)

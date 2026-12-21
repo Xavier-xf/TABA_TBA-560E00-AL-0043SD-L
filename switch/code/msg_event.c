@@ -128,79 +128,52 @@ static uint8_t is_home_id_set(uint8_t* home_id)
     }
     return 1; // 已设置
 }
-/*************************************************************************
-@Function:    处理接收的对讲拨号数据
-@Input:       (uint8_t) data1 - 拨号数据的千位部分
-              (uint8_t) data2 - 拨号数据的百位部分
-              (uint8_t) data3 - 拨号数据的十位部分
-              (uint8_t) data4 - 拨号数据的个位部分
-@Output:      (void)
-@Description: 接收外部拨号的四位数据（分拆为四个字节），根据拨码开关状态进行格式转换，
-              判断该拨号是否属于当前设备负责的家庭范围，若是则发送确认指令并发布呼叫事件
-              兼容两种模式：1.硬件编码模式（房号未设置时） 2.软件编码模式（房号已设置时）
-@Author:      Van
-@Date:        2025-07-28
-*************************************************************************/
+
+// 回读和拨号共用同一个有效房号。不能将输入反推为 8 位地址，避免折返误呼。
+static u16 effective_room(u8 channel)
+{
+    uint8_t *digits;
+    u16 index;
+
+    switch(channel) {
+        case HOME_ID1: digits = Intercom.home1_id; break;
+        case HOME_ID2: digits = Intercom.home2_id; break;
+        case HOME_ID3: digits = Intercom.home3_id; break;
+        case HOME_ID4: digits = Intercom.home4_id; break;
+        default: return 0;
+    }
+    if(is_home_id_set(digits)) {
+        return digits[0] * 1000u + digits[1] * 100u + digits[2] * 10u + digits[3];
+    }
+
+    index = base_address * 4u + channel;
+    if(DIP_SW8) {
+        return index;
+    }
+    // 楼层模式每层 01～10 户，自定义号不做楼层换算。
+    return ((index - 1u) / 10u + 1u) * 100u + (index - 1u) % 10u + 1u;
+}
+
 static void intercom_receive_dial(uint8_t data1, uint8_t data2, uint8_t data3, uint8_t data4)
 {
     Event event = {0};
-    u16 dial_number;
-    u8 i;
-		// 计算该房间的房号
-    u16 room_number ;
-	u8 calculated_base;
-	u8 home_index ;
-            // 计算拨号号码
-    dial_number = data1 * 1000 + data2 * 100 + data3 * 10 + data4;
-        for(i = 0; i < 4; i++) {
-        uint8_t* home_id;
-        switch(i) {
-            case 0: home_id = Intercom.home1_id; break;
-            case 1: home_id = Intercom.home2_id; break;
-            case 2: home_id = Intercom.home3_id; break;
-            case 3: home_id = Intercom.home4_id; break;
-        }
-        
+    u8 channel;
+    u16 number;
 
-        room_number = home_id[0] * 1000 + home_id[1] * 100 + 
-                home_id[2] * 10 + home_id[3];
-        
-        // 如果设置了软件房号，检查软件房号
-        if(is_home_id_set(home_id)) {
-            if(dial_number == room_number) {
-                // 匹配成功
-                send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
-                event.type = EVENT_TYPE_CALL;
-                event.arg1 = i + 1;
-                msg_event_post(&event);
-                return;
-            }
-        }
-    // 如果未设置软件房号，检查硬件房号
-    else {
-            // 硬件计算逻辑
-            u16 raw_input = data1 * 1000 + data2 * 100 + data3 * 10 + data4;
-            u16 converted_num = 0;
-            
-            if (DIP_SW8) {
-                converted_num = raw_input;
-            } else {
-                uint8_t floor = data1 * 10 + data2;
-                uint8_t room = data3 * 10 + data4;
-                converted_num = (floor - 1) * 10 + room;
-            }
-            
-            calculated_base = (converted_num - 1) / 4;
-            home_index = (converted_num - 1) % 4 + 1;
-            
-            if (calculated_base == base_address && home_index == (i + 1)) {
-                // 匹配成功
-                send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
-                event.type = EVENT_TYPE_CALL;
-                event.arg1 = i + 1;
-                msg_event_post(&event);
-                return;
-            }
+    if(data1 > 9 || data2 > 9 || data3 > 9 || data4 > 9) {
+        return;
+    }
+    number = data1 * 1000u + data2 * 100u + data3 * 10u + data4;
+    if(!number) {
+        return;
+    }
+    for(channel = HOME_ID1; channel <= HOME_ID4; channel++) {
+        if(number == effective_room(channel)) {
+            send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
+            event.type = EVENT_TYPE_CALL;
+            event.arg1 = channel;
+            msg_event_post(&event);
+            return;
         }
     }
 }
@@ -272,74 +245,15 @@ static void intercom_receive_ack(uint8_t data1)
 }
 
 
-static void intercom_send_home_id(uint8_t data1,uint8_t data2)
+static void intercom_send_home_id(uint8_t channel, uint8_t brancher_id)
 {
-    if(data2==base_address){
-        uint8_t home_id_high, home_id_low;
-        uint8_t home_index = 0;
-        u16 converted_num;
-            // 获取对应的房号数据
-        uint8_t* home_id;
-    
-        // 确定home索引（1-4，对应HOME_ID1到HOME_ID4）
-        if (data1 == HOME_ID1) {
-            home_index = 1;
-        } else if (data1 == HOME_ID2) {
-            home_index = 2;
-        } else if (data1 == HOME_ID3) {
-            home_index = 3;
-        } else if (data1 == HOME_ID4) {
-            home_index = 4;
-        } else {
-            return; // 无效ID，不发送
-        }
-        
-    
-        switch(home_index) {
-            case 1: home_id = Intercom.home1_id; break;
-            case 2: home_id = Intercom.home2_id; break;
-            case 3: home_id = Intercom.home3_id; break;
-            case 4: home_id = Intercom.home4_id; break;
-            default: return;
-        }
-        
-        // 如果房号被设置过，使用软件编码
-        if(is_home_id_set(home_id)) {
-            u16 home_number = home_id[0] * 1000 + home_id[1] * 100 + 
-                              home_id[2] * 10 + home_id[3];
-            
-    
-                // 发送原始数值
-                home_id_high = home_number / 100;       // 取高两位
-                home_id_low = home_number % 100;        // 取低两位
-    
-        }
-        // 如果房号未设置，使用硬件编码
-        else {
-            // 计算converted_num（与接收逻辑反向：converted_num = base_address×4 + home_index）
-            converted_num = base_address * 4 + home_index;
-            
-            // 根据DIP_SW8切换发送格式
-            if (DIP_SW8) {
-                // 模式1：!DIP_SW8，发送原始数值（拆分高位和低位）
-                home_id_high = converted_num / 100;       // 取高两位
-                home_id_low = converted_num % 100;        // 取低两位
-            } else {
-                // 模式2：DIP_SW8=1，发送"楼层×10 + 户号"格式
-                uint8_t floor = (converted_num - 1) / 10 + 1;  // 楼层（1-25）
-                uint8_t room = (converted_num - 1) % 10 + 1;   // 户号（1-10）
-                
-                home_id_high = floor;  // 楼层作为高位
-                home_id_low = room;    // 户号作为低位
-            }
-        }
-        
-        // 发送最终结果
-        send_can_cmd_encode(CMD_SEND_HOME_ID, home_index, home_id_high, home_id_low, CMD_NULL);
+    u16 number;
+    if(brancher_id != base_address || channel < HOME_ID1 || channel > HOME_ID4) {
+        return;
     }
-
+    number = effective_room(channel);
+    send_can_cmd_encode(CMD_SEND_HOME_ID, channel, number / 100u, number % 100u, CMD_NULL);
 }
-
 
 static uint8_t get_rand_data(uint8_t range)
 {
@@ -353,6 +267,11 @@ static uint8_t get_rand_data(uint8_t range)
 static uint8_t send_status_count = 0;
 static void send_monitor_status(void)
 {
+    // 首次回复和补发均有随机延迟。期间最后一路若已结束，不再上报忙。
+    if(Intercom.monitor_status != MONITOR_BUSY) {
+        send_status_count = 0;
+        return;
+    }
 
     send_can_cmd_encode(CMD_SEND_MONITOR_STATUS, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
     if(send_status_count) {

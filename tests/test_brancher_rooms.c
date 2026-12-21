@@ -39,7 +39,14 @@ void IAP_Program(u8 hi, u8 lo, u8 val)
     writes++;
 }
 
-void set_timer(u8 id, u16 interval, void (*func)(void)) {}
+static void (*monitor_response)(void);
+void set_timer(u8 id, u16 interval, void (*func)(void))
+{
+    if (id == TIMER3) {
+        assert(interval >= 1 && interval <= 50);
+        monitor_response = func;
+    }
+}
 void kill_timer(u8 id) {}
 void sys_timer_check(void) { ++cpu_count; }
 void sys_timer_process(enum SetTimerID id) {}
@@ -221,11 +228,97 @@ static void test_switches(void)
     assert(!erases && !writes);
 }
 
+// Independent truth table: 128 addresses x 10000 inputs x two modes x two configurations.
+static void test_dial_range(int sequential, int custom)
+{
+    for (unsigned addr = 0; addr < 128; ++addr) {
+        u8 expected[10000] = {0};
+        memset(page, 0xff, sizeof page);
+        boot(addr);
+        P23 = sequential;
+        poll_ms(10);
+        if (custom) {
+            set_room(2, 1025);
+            set_room(4, 9999);
+        }
+        for (unsigned ch = 1; ch <= 4; ++ch) {
+            unsigned n = addr * 4 + ch;
+            if (!sequential) n = ((n + 9) / 10) * 100 + (n - 1) % 10 + 1;
+            if (custom && ch == 2) n = 1025;
+            if (custom && ch == 4) n = 9999;
+            assert(get_room(ch) == n && !expected[n]);
+            expected[n] = ch;
+        }
+        for (unsigned n = 0; n < 10000; ++n) {
+            Event e;
+            command(CMD_DIAL, n / 1000, n / 100 % 10, n / 10 % 10, n % 10);
+            if (expected[n]) {
+                assert(reply[0] == CMD_ACK && reply[1] == 0);
+                assert(msg_event_get(&e) == 1 && e.type == EVENT_TYPE_CALL && e.arg1 == expected[n]);
+            } else {
+                assert(!reply[0]);
+            }
+            assert(!EventQueueCont);
+        }
+    }
+}
+
+static void test_monitor_response(void)
+{
+    // The last monitor may end between the query and either delayed reply.
+    for (int sent = 0; sent <= 2; ++sent) {
+        memset(page, 0xff, sizeof page);
+        boot(2);
+        P25 = 0;
+        home_monitor_sent[HOME_INDEX_1] = true;
+        Intercom.monitor_status = MONITOR_BUSY;
+        monitor_response = NULL;
+        command(CMD_READ_MONITOR_STATUS, 0, 0, 0, 0);
+        for (int i = 0; i < sent; ++i) {
+            void (*pending)(void) = monitor_response;
+            monitor_response = NULL;
+            assert(pending);
+            pending();
+            assert(reply[0] == CMD_SEND_MONITOR_STATUS && reply[1] == 1);
+            reply[0] = 0;
+        }
+        P25 = 1;
+        home_monitor_end_check();
+        Event e;
+        assert(msg_event_get(&e) == 1 && e.type == EVENT_TYPE_MONITOR_END);
+        msg_event_process(&e);
+        assert(reply[0] == CMD_MONITOR_END);
+        command(CMD_ACK, 1, 0, 0, 0);
+        assert(Intercom.monitor_status == MONITOR_IDLE);
+        if (monitor_response) {
+            void (*pending)(void) = monitor_response;
+            monitor_response = NULL;
+            pending();
+            assert(!reply[0] && !monitor_response);
+        }
+    }
+    puts("PASS: no delayed busy report after last monitor ends");
+}
+
 int main(void)
 {
+    test_monitor_response();
     test_all_addresses();
     test_upgrade();
     test_switches();
+    for (int seq = 0; seq <= 1; ++seq)
+        for (int custom = 0; custom <= 1; ++custom)
+            test_dial_range(seq, custom);
+    memset(page, 0xff, sizeof page);
+    boot(2);
+    P23 = 0;
+    set_room(1, 111);
+    set_room(4, 200);
+    check_room(1, 111);
+    check_room(4, 200);
+    command(CMD_DIAL, 0, 1, 0, 11); // Invalid digit must not alias 111.
+    assert(!reply[0] && !EventQueueCont);
+    puts("PASS: 5120000 exact room matches/non-matches, including mixed four-digit overrides");
     puts("PASS: brancher DIP 0..127, read/dial, reboot, migration, debounce and address changes");
     return 0;
 }

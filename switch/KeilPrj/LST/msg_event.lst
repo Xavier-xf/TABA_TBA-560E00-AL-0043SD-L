@@ -1,4 +1,4 @@
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 1   
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 1   
 
 
 C51 COMPILER V9.54, COMPILATION OF MODULE MSG_EVENT
@@ -62,7 +62,7 @@ line level    source
   52   2              if(brancher_link_online == false) {
   53   3                  brancher_link_online = true;
   54   3                  POWER_LED = LOW_LEVEL;
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 2   
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 2   
 
   55   3              }
   56   2              return;
@@ -126,7 +126,7 @@ line level    source
  114   1          index = (EventQueueIndex + EventQueueCont) % EVENT_QUEUE_MAX;
  115   1          EventQueue[index].type = ev->type;
  116   1          EventQueue[index].arg1 = ev->arg1;
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 3   
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 3   
 
  117   1          EventQueue[index].arg2 = ev->arg2;
  118   1          EventQueueCont++;
@@ -142,748 +142,662 @@ line level    source
  128   2          }
  129   1          return 1; // 已设置
  130   1      }
- 131          /*************************************************************************
- 132          @Function:    处理接收的对讲拨号数据
- 133          @Input:       (uint8_t) data1 - 拨号数据的千位部分
- 134                        (uint8_t) data2 - 拨号数据的百位部分
- 135                        (uint8_t) data3 - 拨号数据的十位部分
- 136                        (uint8_t) data4 - 拨号数据的个位部分
- 137          @Output:      (void)
- 138          @Description: 接收外部拨号的四位数据（分拆为四个字节），根据拨码开关状态进�
-             -�格式转换，
- 139                        判断该拨号是否属于当前设备负责的家庭范围，若是则发送确认指令�
-             -�发布呼叫事件
- 140                        兼容两种模式：1.硬件编码模式（房号未设置时） 2.软件编码模式（房
-             -号已设置时）
- 141          @Author:      Van
- 142          @Date:        2025-07-28
- 143          *************************************************************************/
- 144          static void intercom_receive_dial(uint8_t data1, uint8_t data2, uint8_t data3, uint8_t data4)
- 145          {
- 146   1          Event event = {0};
- 147   1          u16 dial_number;
- 148   1          u8 i;
- 149   1          // 计算该房间的房号
- 150   1          u16 room_number ;
- 151   1        u8 calculated_base;
- 152   1        u8 home_index ;
- 153   1                  // 计算拨号号码
- 154   1          dial_number = data1 * 1000 + data2 * 100 + data3 * 10 + data4;
- 155   1              for(i = 0; i < 4; i++) {
- 156   2              uint8_t* home_id;
- 157   2              switch(i) {
- 158   3                  case 0: home_id = Intercom.home1_id; break;
- 159   3                  case 1: home_id = Intercom.home2_id; break;
- 160   3                  case 2: home_id = Intercom.home3_id; break;
- 161   3                  case 3: home_id = Intercom.home4_id; break;
- 162   3              }
- 163   2              
- 164   2      
- 165   2              room_number = home_id[0] * 1000 + home_id[1] * 100 + 
- 166   2                      home_id[2] * 10 + home_id[3];
- 167   2              
- 168   2              // 如果设置了软件房号，检查软件房号
- 169   2              if(is_home_id_set(home_id)) {
- 170   3                  if(dial_number == room_number) {
- 171   4                      // 匹配成功
- 172   4                      send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
- 173   4                      event.type = EVENT_TYPE_CALL;
- 174   4                      event.arg1 = i + 1;
- 175   4                      msg_event_post(&event);
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 4   
+ 131          
+ 132          // 回读和拨号共用同一个有效房号。不能将输入反推为 8 位地址，避免折返误呼�
+             -��
+ 133          static u16 effective_room(u8 channel)
+ 134          {
+ 135   1          uint8_t *digits;
+ 136   1          u16 index;
+ 137   1      
+ 138   1          switch(channel) {
+ 139   2              case HOME_ID1: digits = Intercom.home1_id; break;
+ 140   2              case HOME_ID2: digits = Intercom.home2_id; break;
+ 141   2              case HOME_ID3: digits = Intercom.home3_id; break;
+ 142   2              case HOME_ID4: digits = Intercom.home4_id; break;
+ 143   2              default: return 0;
+ 144   2          }
+ 145   1          if(is_home_id_set(digits)) {
+ 146   2              return digits[0] * 1000u + digits[1] * 100u + digits[2] * 10u + digits[3];
+ 147   2          }
+ 148   1      
+ 149   1          index = base_address * 4u + channel;
+ 150   1          if(DIP_SW8) {
+ 151   2              return index;
+ 152   2          }
+ 153   1          // 楼层模式每层 01～10 户，自定义号不做楼层换算。
+ 154   1          return ((index - 1u) / 10u + 1u) * 100u + (index - 1u) % 10u + 1u;
+ 155   1      }
+ 156          
+ 157          static void intercom_receive_dial(uint8_t data1, uint8_t data2, uint8_t data3, uint8_t data4)
+ 158          {
+ 159   1          Event event = {0};
+ 160   1          u8 channel;
+ 161   1          u16 number;
+ 162   1      
+ 163   1          if(data1 > 9 || data2 > 9 || data3 > 9 || data4 > 9) {
+ 164   2              return;
+ 165   2          }
+ 166   1          number = data1 * 1000u + data2 * 100u + data3 * 10u + data4;
+ 167   1          if(!number) {
+ 168   2              return;
+ 169   2          }
+ 170   1          for(channel = HOME_ID1; channel <= HOME_ID4; channel++) {
+ 171   2              if(number == effective_room(channel)) {
+ 172   3                  send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
+ 173   3                  event.type = EVENT_TYPE_CALL;
+ 174   3                  event.arg1 = channel;
+ 175   3                  msg_event_post(&event);
+ 176   3                  return;
+ 177   3              }
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 4   
 
- 176   4                      return;
- 177   4                  }
- 178   3              }
- 179   2          // 如果未设置软件房号，检查硬件房号
- 180   2          else {
- 181   3                  // 硬件计算逻辑
- 182   3                  u16 raw_input = data1 * 1000 + data2 * 100 + data3 * 10 + data4;
- 183   3                  u16 converted_num = 0;
- 184   3                  
- 185   3                  if (DIP_SW8) {
- 186   4                      converted_num = raw_input;
- 187   4                  } else {
- 188   4                      uint8_t floor = data1 * 10 + data2;
- 189   4                      uint8_t room = data3 * 10 + data4;
- 190   4                      converted_num = (floor - 1) * 10 + room;
- 191   4                  }
- 192   3                  
- 193   3                  calculated_base = (converted_num - 1) / 4;
- 194   3                  home_index = (converted_num - 1) % 4 + 1;
- 195   3                  
- 196   3                  if (calculated_base == base_address && home_index == (i + 1)) {
- 197   4                      // 匹配成功
- 198   4                      send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
- 199   4                      event.type = EVENT_TYPE_CALL;
- 200   4                      event.arg1 = i + 1;
- 201   4                      msg_event_post(&event);
- 202   4                      return;
- 203   4                  }
- 204   3              }
- 205   2          }
- 206   1      }
- 207          
- 208          static void intercom_receive_set_home_id(uint8_t home_id, uint8_t data_high, uint8_t data_low,uint8_t bran
+ 178   2          }
+ 179   1      }
+ 180          
+ 181          static void intercom_receive_set_home_id(uint8_t home_id, uint8_t data_high, uint8_t data_low,uint8_t bran
              -cher_id)
- 209          {
- 210   1          if(brancher_id==base_address){
- 211   2              uint16_t  home_number;
- 212   2      
- 213   2              home_number = (uint16_t)((data_high << 8) | data_low);
- 214   2          
- 215   2              if(home_id == HOME_ID1) {
- 216   3                  UserData.home1_id[0] = home_number/1000;
- 217   3                  UserData.home1_id[1] = home_number%1000/100;
- 218   3                  UserData.home1_id[2] = home_number%100/10;
- 219   3                  UserData.home1_id[3] = home_number%10;
- 220   3              } else if(home_id == HOME_ID2) {
- 221   3                  UserData.home2_id[0] = home_number/1000;
- 222   3                  UserData.home2_id[1] = home_number%1000/100;
- 223   3                  UserData.home2_id[2] = home_number%100/10;
- 224   3                  UserData.home2_id[3] = home_number%10;
- 225   3              } else if(home_id == HOME_ID3) {
- 226   3                  UserData.home3_id[0] = home_number/1000;
- 227   3                  UserData.home3_id[1] = home_number%1000/100;
- 228   3                  UserData.home3_id[2] = home_number%100/10;
- 229   3                  UserData.home3_id[3] = home_number%10;
- 230   3              } else if(home_id == HOME_ID4) {
- 231   3                  UserData.home4_id[0] = home_number/1000;
- 232   3                  UserData.home4_id[1] = home_number%1000/100;
- 233   3                  UserData.home4_id[2] = home_number%100/10;
- 234   3                  UserData.home4_id[3] = home_number%10;
- 235   3              }
- 236   2              if(home_id >= HOME_ID1 && home_id <= HOME_ID4) {
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 5   
+ 182          {
+ 183   1          if(brancher_id==base_address){
+ 184   2              uint16_t  home_number;
+ 185   2      
+ 186   2              home_number = (uint16_t)((data_high << 8) | data_low);
+ 187   2          
+ 188   2              if(home_id == HOME_ID1) {
+ 189   3                  UserData.home1_id[0] = home_number/1000;
+ 190   3                  UserData.home1_id[1] = home_number%1000/100;
+ 191   3                  UserData.home1_id[2] = home_number%100/10;
+ 192   3                  UserData.home1_id[3] = home_number%10;
+ 193   3              } else if(home_id == HOME_ID2) {
+ 194   3                  UserData.home2_id[0] = home_number/1000;
+ 195   3                  UserData.home2_id[1] = home_number%1000/100;
+ 196   3                  UserData.home2_id[2] = home_number%100/10;
+ 197   3                  UserData.home2_id[3] = home_number%10;
+ 198   3              } else if(home_id == HOME_ID3) {
+ 199   3                  UserData.home3_id[0] = home_number/1000;
+ 200   3                  UserData.home3_id[1] = home_number%1000/100;
+ 201   3                  UserData.home3_id[2] = home_number%100/10;
+ 202   3                  UserData.home3_id[3] = home_number%10;
+ 203   3              } else if(home_id == HOME_ID4) {
+ 204   3                  UserData.home4_id[0] = home_number/1000;
+ 205   3                  UserData.home4_id[1] = home_number%1000/100;
+ 206   3                  UserData.home4_id[2] = home_number%100/10;
+ 207   3                  UserData.home4_id[3] = home_number%10;
+ 208   3              }
+ 209   2              if(home_id >= HOME_ID1 && home_id <= HOME_ID4) {
+ 210   3                  save_user_data();
+ 211   3              }
+ 212   2              send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
+ 213   2          }
+ 214   1      
+ 215   1      
+ 216   1      }
+ 217          
+ 218          static void intercom_unlock_check(void)
+ 219          {
+ 220   1          if(Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
+ 221   2              Intercom.unlock_status = UNLOCK_BUSY;
+ 222   2          }
+ 223   1          if(Intercom.unlock_status == UNLOCK_END_WAIT_ACK) {
+ 224   2              Intercom.unlock_status = UNLOCK_IDLE;
+ 225   2          }
+ 226   1      }
+ 227          
+ 228          static void intercom_monitor_check(void)
+ 229          {
+ 230   1          if(Intercom.monitor_status == MONITOR_START_WAIT_ACK) {
+ 231   2              Intercom.monitor_status = MONITOR_BUSY;
+ 232   2          }
+ 233   1          if(Intercom.monitor_status == MONITOR_END_WAIT_ACK) {
+ 234   2              Intercom.monitor_status = MONITOR_IDLE;
+ 235   2          }
+ 236   1      }
+ 237          
+ 238          static void intercom_receive_ack(uint8_t data1)
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 5   
 
- 237   3                  save_user_data();
- 238   3              }
- 239   2              send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
- 240   2          }
- 241   1      
- 242   1      
- 243   1      }
- 244          
- 245          static void intercom_unlock_check(void)
- 246          {
- 247   1          if(Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
- 248   2              Intercom.unlock_status = UNLOCK_BUSY;
- 249   2          }
- 250   1          if(Intercom.unlock_status == UNLOCK_END_WAIT_ACK) {
- 251   2              Intercom.unlock_status = UNLOCK_IDLE;
- 252   2          }
- 253   1      }
- 254          
- 255          static void intercom_monitor_check(void)
- 256          {
- 257   1          if(Intercom.monitor_status == MONITOR_START_WAIT_ACK) {
- 258   2              Intercom.monitor_status = MONITOR_BUSY;
- 259   2          }
- 260   1          if(Intercom.monitor_status == MONITOR_END_WAIT_ACK) {
- 261   2              Intercom.monitor_status = MONITOR_IDLE;
- 262   2          }
- 263   1      }
- 264          
- 265          static void intercom_receive_ack(uint8_t data1)
- 266          {
- 267   1          if(data1 == 0x00) {
- 268   2              return ;
- 269   2          }
- 270   1          intercom_unlock_check();
- 271   1          intercom_monitor_check();
- 272   1      }
- 273          
- 274          
- 275          static void intercom_send_home_id(uint8_t data1,uint8_t data2)
- 276          {
- 277   1          if(data2==base_address){
- 278   2              uint8_t home_id_high, home_id_low;
- 279   2              uint8_t home_index = 0;
- 280   2              u16 converted_num;
- 281   2                  // 获取对应的房号数据
- 282   2              uint8_t* home_id;
- 283   2          
- 284   2              // 确定home索引（1-4，对应HOME_ID1到HOME_ID4）
- 285   2              if (data1 == HOME_ID1) {
- 286   3                  home_index = 1;
- 287   3              } else if (data1 == HOME_ID2) {
- 288   3                  home_index = 2;
- 289   3              } else if (data1 == HOME_ID3) {
- 290   3                  home_index = 3;
- 291   3              } else if (data1 == HOME_ID4) {
- 292   3                  home_index = 4;
- 293   3              } else {
- 294   3                  return; // 无效ID，不发送
- 295   3              }
- 296   2              
- 297   2          
- 298   2              switch(home_index) {
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 6   
+ 239          {
+ 240   1          if(data1 == 0x00) {
+ 241   2              return ;
+ 242   2          }
+ 243   1          intercom_unlock_check();
+ 244   1          intercom_monitor_check();
+ 245   1      }
+ 246          
+ 247          
+ 248          static void intercom_send_home_id(uint8_t channel, uint8_t brancher_id)
+ 249          {
+ 250   1          u16 number;
+ 251   1          if(brancher_id != base_address || channel < HOME_ID1 || channel > HOME_ID4) {
+ 252   2              return;
+ 253   2          }
+ 254   1          number = effective_room(channel);
+ 255   1          send_can_cmd_encode(CMD_SEND_HOME_ID, channel, number / 100u, number % 100u, CMD_NULL);
+ 256   1      }
+ 257          
+ 258          static uint8_t get_rand_data(uint8_t range)
+ 259          {
+ 260   1          uint8_t rand_data;
+ 261   1      
+ 262   1          srand(cpu_count);
+ 263   1          rand_data = rand() % range + 1;
+ 264   1          return rand_data;
+ 265   1      }
+ 266          
+ 267          static uint8_t send_status_count = 0;
+ 268          static void send_monitor_status(void)
+ 269          {
+ 270   1          // 首次回复和补发均有随机延迟。期间最后一路若已结束，不再上报忙。
+ 271   1          if(Intercom.monitor_status != MONITOR_BUSY) {
+ 272   2              send_status_count = 0;
+ 273   2              return;
+ 274   2          }
+ 275   1      
+ 276   1          send_can_cmd_encode(CMD_SEND_MONITOR_STATUS, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
+ 277   1          if(send_status_count) {
+ 278   2              uint8_t rand_data;
+ 279   2              send_status_count--;
+ 280   2              rand_data = get_rand_data(50);
+ 281   2              set_timer(TIMER3, TID_10mSEC*rand_data, send_monitor_status);
+ 282   2          }
+ 283   1      }
+ 284          
+ 285          static void intercom_send_monitor_status(void)
+ 286          {
+ 287   1      
+ 288   1          if(Intercom.monitor_status == MONITOR_BUSY) {
+ 289   2              uint8_t rand_data;
+ 290   2              send_status_count = 1;
+ 291   2              rand_data = get_rand_data(50);
+ 292   2              set_timer(TIMER3, TID_10mSEC*rand_data, send_monitor_status);
+ 293   2          }
+ 294   1      }
+ 295          
+ 296          static void sys_intercome_check(void)
+ 297          {
+ 298   1          uint8_t cmd, data1, data2, data3, data4;
+ 299   1      
+ 300   1          if(receive_can_cmd_decode(&cmd, &data1, &data2, &data3, &data4) == 1) {
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 6   
 
- 299   3                  case 1: home_id = Intercom.home1_id; break;
- 300   3                  case 2: home_id = Intercom.home2_id; break;
- 301   3                  case 3: home_id = Intercom.home3_id; break;
- 302   3                  case 4: home_id = Intercom.home4_id; break;
- 303   3                  default: return;
- 304   3              }
- 305   2              
- 306   2              // 如果房号被设置过，使用软件编码
- 307   2              if(is_home_id_set(home_id)) {
- 308   3                  u16 home_number = home_id[0] * 1000 + home_id[1] * 100 + 
- 309   3                                    home_id[2] * 10 + home_id[3];
- 310   3                  
- 311   3          
- 312   3                      // 发送原始数值
- 313   3                      home_id_high = home_number / 100;       // 取高两位
- 314   3                      home_id_low = home_number % 100;        // 取低两位
- 315   3          
- 316   3              }
- 317   2              // 如果房号未设置，使用硬件编码
- 318   2              else {
- 319   3                  // 计算converted_num（与接收逻辑反向：converted_num = base_address×4 + home_index�
-             -��
- 320   3                  converted_num = base_address * 4 + home_index;
- 321   3                  
- 322   3                  // 根据DIP_SW8切换发送格式
- 323   3                  if (DIP_SW8) {
- 324   4                      // 模式1：!DIP_SW8，发送原始数值（拆分高位和低位）
- 325   4                      home_id_high = converted_num / 100;       // 取高两位
- 326   4                      home_id_low = converted_num % 100;        // 取低两位
- 327   4                  } else {
- 328   4                      // 模式2：DIP_SW8=1，发送"楼层×10 + 户号"格式
- 329   4                      uint8_t floor = (converted_num - 1) / 10 + 1;  // 楼层（1-25）
- 330   4                      uint8_t room = (converted_num - 1) % 10 + 1;   // 户号（1-10）
- 331   4                      
- 332   4                      home_id_high = floor;  // 楼层作为高位
- 333   4                      home_id_low = room;    // 户号作为低位
- 334   4                  }
- 335   3              }
- 336   2              
- 337   2              // 发送最终结果
- 338   2              send_can_cmd_encode(CMD_SEND_HOME_ID, home_index, home_id_high, home_id_low, CMD_NULL);
- 339   2          }
- 340   1      
- 341   1      }
- 342          
- 343          
- 344          static uint8_t get_rand_data(uint8_t range)
- 345          {
- 346   1          uint8_t rand_data;
- 347   1      
- 348   1          srand(cpu_count);
- 349   1          rand_data = rand() % range + 1;
- 350   1          return rand_data;
- 351   1      }
- 352          
- 353          static uint8_t send_status_count = 0;
- 354          static void send_monitor_status(void)
- 355          {
- 356   1      
- 357   1          send_can_cmd_encode(CMD_SEND_MONITOR_STATUS, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
- 358   1          if(send_status_count) {
- 359   2              uint8_t rand_data;
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 7   
+ 301   2              intercom_refresh_link_online();
+ 302   2              switch(cmd) {
+ 303   3              case CMD_DIAL:
+ 304   3                  intercom_receive_dial(data1, data2, data3, data4);
+ 305   3                  break;
+ 306   3              case CMD_SET_HOME_ID:
+ 307   3                  intercom_receive_set_home_id(data1, data2, data3,data4);
+ 308   3                  break;
+ 309   3              case CMD_READ_HOME_ID:
+ 310   3                  intercom_send_home_id(data1,data2);
+ 311   3                  break;
+ 312   3              case CMD_READ_MONITOR_STATUS:
+ 313   3                  intercom_send_monitor_status();
+ 314   3                  break;
+ 315   3              case CMD_ACK:
+ 316   3                  intercom_receive_ack(data1);
+ 317   3                  break;
+ 318   3              case CMD_HEARTBEAT:
+ 319   3                  intercom_receive_heartbeat();
+ 320   3                  break;
+ 321   3              }
+ 322   2          }
+ 323   1      }
+ 324          static LEVEL pre_status = HIGH_LEVEL;
+ 325          static uint8_t debounce_timer = 0;      // 防抖定时器ID
+ 326          static uint8_t debounce_flag = 0;       // 防抖处理标志
+ 327          static void unlock_debounce_timeout(void);
+ 328          /***********************************************************************
+ 329          @Function:    开锁事件检测（带100ms防抖）
+ 330          @Input:       (void)
+ 331          @Output:      (void)
+ 332          @Description: 检测UNLOCK_GPIO是否被拉低，低电平有开锁，高电平无开锁
+ 333                        增加100ms防抖处理，防止按键抖动误触发
+ 334                        只对低电平（开锁开始）进行防抖，高电平（开锁结束）立即响应
+ 335          @Author:      kevin
+ 336          @Date:        2021-08-24
+ 337          @Modified:    2025-12-7 增加防抖功能
+ 338          ************************************************************************/
+ 339          static void sys_unlock_check(void)
+ 340          {
+ 341   1          Event event = {0};
+ 342   1          
+ 343   1          // 读取当前GPIO状态
+ 344   1          LEVEL current_gpio = (UNLOCK_GPIO == 0) ? LOW_LEVEL : HIGH_LEVEL;
+ 345   1          
+ 346   1          // 处理高电平 -> 开锁结束（立即响应，不需要防抖）
+ 347   1          if((current_gpio == HIGH_LEVEL) && (Intercom.unlock_status == UNLOCK_BUSY)) {
+ 348   2              // 取消可能存在的防抖定时器
+ 349   2              if(debounce_flag) {
+ 350   3                  kill_timer(TIMER0);
+ 351   3                  debounce_flag = 0;
+ 352   3              }
+ 353   2              
+ 354   2              pre_status = HIGH_LEVEL;
+ 355   2              event.type = EVENT_TYPE_UNLOCK_END;
+ 356   2              msg_event_post(&event);
+ 357   2              return;
+ 358   2          }
+ 359   1          
+ 360   1          // 处理低电平 -> 开锁开始（需要防抖）
+ 361   1          if((current_gpio == LOW_LEVEL) && (pre_status == HIGH_LEVEL) && 
+ 362   1             (Intercom.unlock_status == UNLOCK_IDLE)) {
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 7   
 
- 360   2              send_status_count--;
- 361   2              rand_data = get_rand_data(50);
- 362   2              set_timer(TIMER3, TID_10mSEC*rand_data, send_monitor_status);
- 363   2          }
- 364   1      }
- 365          
- 366          static void intercom_send_monitor_status(void)
- 367          {
- 368   1      
- 369   1          if(Intercom.monitor_status == MONITOR_BUSY) {
- 370   2              uint8_t rand_data;
- 371   2              send_status_count = 1;
- 372   2              rand_data = get_rand_data(50);
- 373   2              set_timer(TIMER3, TID_10mSEC*rand_data, send_monitor_status);
+ 363   2              if(!debounce_flag) {
+ 364   3                  // 第一次检测到低电平，启动防抖定时器
+ 365   3                  debounce_flag = 1;
+ 366   3                  set_timer(TIMER0, TID_100mSEC, unlock_debounce_timeout);
+ 367   3              }
+ 368   2          } else if(current_gpio == HIGH_LEVEL) {
+ 369   2              // 当前是高电平，取消防抖
+ 370   2              if(debounce_flag) {
+ 371   3                  kill_timer(TIMER0);
+ 372   3                  debounce_flag = 0;
+ 373   3              }
  374   2          }
  375   1      }
  376          
- 377          static void sys_intercome_check(void)
- 378          {
- 379   1          uint8_t cmd, data1, data2, data3, data4;
- 380   1      
- 381   1          if(receive_can_cmd_decode(&cmd, &data1, &data2, &data3, &data4) == 1) {
- 382   2              intercom_refresh_link_online();
- 383   2              switch(cmd) {
- 384   3              case CMD_DIAL:
- 385   3                  intercom_receive_dial(data1, data2, data3, data4);
- 386   3                  break;
- 387   3              case CMD_SET_HOME_ID:
- 388   3                  intercom_receive_set_home_id(data1, data2, data3,data4);
- 389   3                  break;
- 390   3              case CMD_READ_HOME_ID:
- 391   3                  intercom_send_home_id(data1,data2);
- 392   3                  break;
- 393   3              case CMD_READ_MONITOR_STATUS:
- 394   3                  intercom_send_monitor_status();
- 395   3                  break;
- 396   3              case CMD_ACK:
- 397   3                  intercom_receive_ack(data1);
- 398   3                  break;
- 399   3              case CMD_HEARTBEAT:
- 400   3                  intercom_receive_heartbeat();
- 401   3                  break;
- 402   3              }
- 403   2          }
- 404   1      }
- 405          static LEVEL pre_status = HIGH_LEVEL;
- 406          static uint8_t debounce_timer = 0;      // 防抖定时器ID
- 407          static uint8_t debounce_flag = 0;       // 防抖处理标志
- 408          static void unlock_debounce_timeout(void);
- 409          /***********************************************************************
- 410          @Function:    开锁事件检测（带100ms防抖）
- 411          @Input:       (void)
- 412          @Output:      (void)
- 413          @Description: 检测UNLOCK_GPIO是否被拉低，低电平有开锁，高电平无开锁
- 414                        增加100ms防抖处理，防止按键抖动误触发
- 415                        只对低电平（开锁开始）进行防抖，高电平（开锁结束）立即响应
- 416          @Author:      kevin
- 417          @Date:        2021-08-24
- 418          @Modified:    2025-12-7 增加防抖功能
- 419          ************************************************************************/
- 420          static void sys_unlock_check(void)
- 421          {
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 8   
+ 377          /***********************************************************************
+ 378          @Function:    开锁防抖超时处理
+ 379          @Input:       (void)
+ 380          @Output:      (void)
+ 381          @Description: 防抖定时器超时后的处理，确认开锁事件
+ 382          @Author:      kevin
+ 383          @Date:        2023-11-15
+ 384          ************************************************************************/
+ 385          static void unlock_debounce_timeout(void)
+ 386          {
+ 387   1          Event event = {0};
+ 388   1          
+ 389   1          // 防抖定时器超时，确认开锁事件
+ 390   1          if(debounce_flag) {
+ 391   2              // 检查当前GPIO状态是否仍为低电平
+ 392   2              if((UNLOCK_GPIO == 0) && (pre_status == HIGH_LEVEL) && 
+ 393   2                 (Intercom.unlock_status == UNLOCK_IDLE)) {
+ 394   3                  // 确认开锁开始
+ 395   3                  pre_status = LOW_LEVEL;
+ 396   3                  event.type = EVENT_TYPE_UNLOCK_START;
+ 397   3                  msg_event_post(&event);
+ 398   3              }
+ 399   2              
+ 400   2              // 重置防抖标志
+ 401   2              debounce_flag = 0;
+ 402   2          }
+ 403   1          
+ 404   1          // 清除定时器
+ 405   1          kill_timer(TIMER0);
+ 406   1      }
+ 407          
+ 408          
+ 409          
+ 410          static void home1_monitor_check(void)
+ 411          {
+ 412   1          Event event = {0};
+ 413   1      
+ 414   1          if(!POWER_HOME1_GPIO && home_monitor_sent[HOME_INDEX_1]==false) {
+ 415   2              event.type = EVENT_TYPE_MONITOR_START;
+ 416   2              event.arg1 = HOME_ID1;
+ 417   2              msg_event_post(&event);
+ 418   2          }
+ 419   1      
+ 420   1      //    if(!POWER_HOME1_GPIO && !AUDIO_VIDEO_CH1_GPIO) {
+ 421   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
+ 422   1      //        event.arg1 = HOME_ID1;
+ 423   1      //        msg_event_post(&event);
+ 424   1      //    } else if(POWER_HOME1_GPIO && AUDIO_VIDEO_CH1_GPIO) {
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 8   
 
- 422   1          Event event = {0};
- 423   1          
- 424   1          // 读取当前GPIO状态
- 425   1          LEVEL current_gpio = (UNLOCK_GPIO == 0) ? LOW_LEVEL : HIGH_LEVEL;
- 426   1          
- 427   1          // 处理高电平 -> 开锁结束（立即响应，不需要防抖）
- 428   1          if((current_gpio == HIGH_LEVEL) && (Intercom.unlock_status == UNLOCK_BUSY)) {
- 429   2              // 取消可能存在的防抖定时器
- 430   2              if(debounce_flag) {
- 431   3                  kill_timer(TIMER0);
- 432   3                  debounce_flag = 0;
- 433   3              }
- 434   2              
- 435   2              pre_status = HIGH_LEVEL;
- 436   2              event.type = EVENT_TYPE_UNLOCK_END;
- 437   2              msg_event_post(&event);
- 438   2              return;
+ 425   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
+ 426   1      //        event.arg1 = HOME_ID1;
+ 427   1      //        msg_event_post(&event);
+ 428   1      //    }
+ 429   1      }
+ 430          
+ 431          static void home2_monitor_check(void)
+ 432          {
+ 433   1          Event event = {0};
+ 434   1      
+ 435   1          if(!POWER_HOME2_GPIO && home_monitor_sent[HOME_INDEX_2]==false) {
+ 436   2              event.type = EVENT_TYPE_MONITOR_START;
+ 437   2              event.arg1 = HOME_ID2;
+ 438   2              msg_event_post(&event);
  439   2          }
- 440   1          
- 441   1          // 处理低电平 -> 开锁开始（需要防抖）
- 442   1          if((current_gpio == LOW_LEVEL) && (pre_status == HIGH_LEVEL) && 
- 443   1             (Intercom.unlock_status == UNLOCK_IDLE)) {
- 444   2              if(!debounce_flag) {
- 445   3                  // 第一次检测到低电平，启动防抖定时器
- 446   3                  debounce_flag = 1;
- 447   3                  set_timer(TIMER0, TID_100mSEC, unlock_debounce_timeout);
- 448   3              }
- 449   2          } else if(current_gpio == HIGH_LEVEL) {
- 450   2              // 当前是高电平，取消防抖
- 451   2              if(debounce_flag) {
- 452   3                  kill_timer(TIMER0);
- 453   3                  debounce_flag = 0;
- 454   3              }
- 455   2          }
- 456   1      }
- 457          
- 458          /***********************************************************************
- 459          @Function:    开锁防抖超时处理
- 460          @Input:       (void)
- 461          @Output:      (void)
- 462          @Description: 防抖定时器超时后的处理，确认开锁事件
- 463          @Author:      kevin
- 464          @Date:        2023-11-15
- 465          ************************************************************************/
- 466          static void unlock_debounce_timeout(void)
- 467          {
- 468   1          Event event = {0};
- 469   1          
- 470   1          // 防抖定时器超时，确认开锁事件
- 471   1          if(debounce_flag) {
- 472   2              // 检查当前GPIO状态是否仍为低电平
- 473   2              if((UNLOCK_GPIO == 0) && (pre_status == HIGH_LEVEL) && 
- 474   2                 (Intercom.unlock_status == UNLOCK_IDLE)) {
- 475   3                  // 确认开锁开始
- 476   3                  pre_status = LOW_LEVEL;
- 477   3                  event.type = EVENT_TYPE_UNLOCK_START;
- 478   3                  msg_event_post(&event);
- 479   3              }
- 480   2              
- 481   2              // 重置防抖标志
- 482   2              debounce_flag = 0;
- 483   2          }
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 9   
+ 440   1      
+ 441   1      //    if(!POWER_HOME2_GPIO && !AUDIO_VIDEO_CH2_GPIO) {
+ 442   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
+ 443   1      //        event.arg1 = HOME_ID2;
+ 444   1      //        msg_event_post(&event);
+ 445   1      //    } else if(POWER_HOME2_GPIO && AUDIO_VIDEO_CH2_GPIO) {
+ 446   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
+ 447   1      //        event.arg1 = HOME_ID2;
+ 448   1      //        msg_event_post(&event);
+ 449   1      //    }
+ 450   1      }
+ 451          
+ 452          static void home3_monitor_check(void)
+ 453          {
+ 454   1          Event event = {0};
+ 455   1      
+ 456   1          if(!POWER_HOME3_GPIO && home_monitor_sent[HOME_INDEX_3]==false) {
+ 457   2              event.type = EVENT_TYPE_MONITOR_START;
+ 458   2              event.arg1 = HOME_ID3;
+ 459   2              msg_event_post(&event);
+ 460   2          }
+ 461   1      
+ 462   1      //    if(!POWER_HOME3_GPIO && !AUDIO_VIDEO_CH3_GPIO) {
+ 463   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
+ 464   1      //        event.arg1 = HOME_ID3;
+ 465   1      //        msg_event_post(&event);
+ 466   1      //    } else if(POWER_HOME3_GPIO && AUDIO_VIDEO_CH3_GPIO) {
+ 467   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
+ 468   1      //        event.arg1 = HOME_ID3;
+ 469   1      //        msg_event_post(&event);
+ 470   1      //    }
+ 471   1      }
+ 472          
+ 473          static void home4_monitor_check(void)
+ 474          {
+ 475   1          Event event = {0};
+ 476   1      
+ 477   1          if(!POWER_HOME4_GPIO && home_monitor_sent[HOME_INDEX_4]==false) {
+ 478   2              event.type = EVENT_TYPE_MONITOR_START;
+ 479   2              event.arg1 = HOME_ID4;
+ 480   2              msg_event_post(&event);
+ 481   2          }
+ 482   1      
+ 483   1      //    if(!POWER_HOME4_GPIO && !AUDIO_VIDEO_CH4_GPIO) {
+ 484   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
+ 485   1      //        event.arg1 = HOME_ID4;
+ 486   1      //        msg_event_post(&event);
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 9   
 
- 484   1          
- 485   1          // 清除定时器
- 486   1          kill_timer(TIMER0);
- 487   1      }
- 488          
- 489          
- 490          
- 491          static void home1_monitor_check(void)
- 492          {
- 493   1          Event event = {0};
- 494   1      
- 495   1          if(!POWER_HOME1_GPIO && home_monitor_sent[HOME_INDEX_1]==false) {
- 496   2              event.type = EVENT_TYPE_MONITOR_START;
- 497   2              event.arg1 = HOME_ID1;
- 498   2              msg_event_post(&event);
- 499   2          }
- 500   1      
- 501   1      //    if(!POWER_HOME1_GPIO && !AUDIO_VIDEO_CH1_GPIO) {
- 502   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
- 503   1      //        event.arg1 = HOME_ID1;
- 504   1      //        msg_event_post(&event);
- 505   1      //    } else if(POWER_HOME1_GPIO && AUDIO_VIDEO_CH1_GPIO) {
- 506   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
- 507   1      //        event.arg1 = HOME_ID1;
- 508   1      //        msg_event_post(&event);
- 509   1      //    }
- 510   1      }
- 511          
- 512          static void home2_monitor_check(void)
- 513          {
- 514   1          Event event = {0};
- 515   1      
- 516   1          if(!POWER_HOME2_GPIO && home_monitor_sent[HOME_INDEX_2]==false) {
- 517   2              event.type = EVENT_TYPE_MONITOR_START;
- 518   2              event.arg1 = HOME_ID2;
- 519   2              msg_event_post(&event);
- 520   2          }
- 521   1      
- 522   1      //    if(!POWER_HOME2_GPIO && !AUDIO_VIDEO_CH2_GPIO) {
- 523   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
- 524   1      //        event.arg1 = HOME_ID2;
- 525   1      //        msg_event_post(&event);
- 526   1      //    } else if(POWER_HOME2_GPIO && AUDIO_VIDEO_CH2_GPIO) {
- 527   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
- 528   1      //        event.arg1 = HOME_ID2;
- 529   1      //        msg_event_post(&event);
- 530   1      //    }
+ 487   1      //    } else if(POWER_HOME4_GPIO && AUDIO_VIDEO_CH4_GPIO) {
+ 488   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
+ 489   1      //        event.arg1 = HOME_ID4;
+ 490   1      //        msg_event_post(&event);
+ 491   1      //    }
+ 492   1      }
+ 493          
+ 494          static void home_monitor_end_check(void)
+ 495          {
+ 496   1          Event event = {0};
+ 497   1          int i;
+ 498   1          if(Intercom.monitor_status != MONITOR_BUSY)
+ 499   1              return ;
+ 500   1          if(POWER_HOME1_GPIO && POWER_HOME2_GPIO && POWER_HOME3_GPIO && POWER_HOME4_GPIO) {
+ 501   2              for(i = HOME_INDEX_1; i < HOME_INDEX_TOTAL; i++) {
+ 502   3                  home_monitor_sent[i] = false;
+ 503   3              }
+ 504   2              event.type = EVENT_TYPE_MONITOR_END;
+ 505   2              msg_event_post(&event);
+ 506   2              Intercom.monitor_status = MONITOR_END_WAIT_ACK;
+ 507   2          }
+ 508   1          POWER_HOME1_GPIO ? (home_monitor_sent[HOME_INDEX_1] = false) : 0,
+ 509   1          POWER_HOME2_GPIO ? (home_monitor_sent[HOME_INDEX_2] = false) : 0,
+ 510   1          POWER_HOME3_GPIO ? (home_monitor_sent[HOME_INDEX_3] = false) : 0,
+ 511   1          POWER_HOME4_GPIO ? (home_monitor_sent[HOME_INDEX_4] = false) : 0;
+ 512   1      }
+ 513          
+ 514          
+ 515          /***********************************************************************
+ 516          @Function:    监控事件检测
+ 517          @Input:       (void)
+ 518          @Output:      (void)
+ 519          @Description: 每个楼层分支器可以连接4个住宅home1-home4
+ 520                  当有住宅监控时POWER_HOME_GPIO(home1-4)被拉低
+ 521          @Author:      kevin
+ 522          @Date:        2021-08-24
+ 523          ************************************************************************/
+ 524          static void sys_monitor_check(void)
+ 525          {
+ 526   1          home1_monitor_check();
+ 527   1          home2_monitor_check();
+ 528   1          home3_monitor_check();
+ 529   1          home4_monitor_check();
+ 530   1          home_monitor_end_check();
  531   1      }
  532          
- 533          static void home3_monitor_check(void)
- 534          {
- 535   1          Event event = {0};
- 536   1      
- 537   1          if(!POWER_HOME3_GPIO && home_monitor_sent[HOME_INDEX_3]==false) {
- 538   2              event.type = EVENT_TYPE_MONITOR_START;
- 539   2              event.arg1 = HOME_ID3;
- 540   2              msg_event_post(&event);
- 541   2          }
- 542   1      
- 543   1      //    if(!POWER_HOME3_GPIO && !AUDIO_VIDEO_CH3_GPIO) {
- 544   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
- 545   1      //        event.arg1 = HOME_ID3;
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 10  
+ 533          
+ 534          /***********************************************************************
+ 535          @Function:    楼层号事件检测
+ 536          @Input:       (void)
+ 537          @Output:      (void)
+ 538          @Description: 获取楼层分支器房号
+ 539          @Author:      kevin
+ 540          @Date:        2021-08-24
+ 541          ***********************************************************************/
+ 542          static void sys_get_hoom_id(void)
+ 543          {
+ 544   1          uint8_t i;
+ 545   1          for(i = 0; i < 4; i++) {
+ 546   2              Intercom.home1_id[i] = UserData.home1_id[i];
+ 547   2              Intercom.home2_id[i] = UserData.home2_id[i];
+ 548   2              Intercom.home3_id[i] = UserData.home3_id[i];
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 10  
 
- 546   1      //        msg_event_post(&event);
- 547   1      //    } else if(POWER_HOME3_GPIO && AUDIO_VIDEO_CH3_GPIO) {
- 548   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
- 549   1      //        event.arg1 = HOME_ID3;
- 550   1      //        msg_event_post(&event);
- 551   1      //    }
- 552   1      }
- 553          
- 554          static void home4_monitor_check(void)
- 555          {
- 556   1          Event event = {0};
- 557   1      
- 558   1          if(!POWER_HOME4_GPIO && home_monitor_sent[HOME_INDEX_4]==false) {
- 559   2              event.type = EVENT_TYPE_MONITOR_START;
- 560   2              event.arg1 = HOME_ID4;
- 561   2              msg_event_post(&event);
- 562   2          }
- 563   1      
- 564   1      //    if(!POWER_HOME4_GPIO && !AUDIO_VIDEO_CH4_GPIO) {
- 565   1      //        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
- 566   1      //        event.arg1 = HOME_ID4;
- 567   1      //        msg_event_post(&event);
- 568   1      //    } else if(POWER_HOME4_GPIO && AUDIO_VIDEO_CH4_GPIO) {
- 569   1      //        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
- 570   1      //        event.arg1 = HOME_ID4;
- 571   1      //        msg_event_post(&event);
- 572   1      //    }
- 573   1      }
+ 549   2              Intercom.home4_id[i] = UserData.home4_id[i];
+ 550   2          }
+ 551   1      }
+ 552          
+ 553          /***********************************************************************
+ 554          @Function:    系统事件检测
+ 555          @Input:       (void)
+ 556          @Output:      (void)
+ 557          @Description:
+ 558          @Author:      kevin
+ 559          @Date:        2021-08-24
+ 560          ***********************************************************************/
+ 561          static void sys_event_check(void)
+ 562          {
+ 563   1          if(update_branch_target()) {
+ 564   2              sys_get_hoom_id();
+ 565   2              sys_intercome_check();
+ 566   2          }
+ 567   1          sys_unlock_check();
+ 568   1          sys_monitor_check();
+ 569   1          sys_timer_check();
+ 570   1          brancher_link_status_check();
+ 571   1      }
+ 572          
+ 573          
  574          
- 575          static void home_monitor_end_check(void)
- 576          {
- 577   1          Event event = {0};
- 578   1          int i;
- 579   1          if(Intercom.monitor_status != MONITOR_BUSY)
- 580   1              return ;
- 581   1          if(POWER_HOME1_GPIO && POWER_HOME2_GPIO && POWER_HOME3_GPIO && POWER_HOME4_GPIO) {
- 582   2              for(i = HOME_INDEX_1; i < HOME_INDEX_TOTAL; i++) {
- 583   3                  home_monitor_sent[i] = false;
- 584   3              }
- 585   2              event.type = EVENT_TYPE_MONITOR_END;
- 586   2              msg_event_post(&event);
- 587   2              Intercom.monitor_status = MONITOR_END_WAIT_ACK;
- 588   2          }
- 589   1          POWER_HOME1_GPIO ? (home_monitor_sent[HOME_INDEX_1] = false) : 0,
- 590   1          POWER_HOME2_GPIO ? (home_monitor_sent[HOME_INDEX_2] = false) : 0,
- 591   1          POWER_HOME3_GPIO ? (home_monitor_sent[HOME_INDEX_3] = false) : 0,
- 592   1          POWER_HOME4_GPIO ? (home_monitor_sent[HOME_INDEX_4] = false) : 0;
- 593   1      }
- 594          
- 595          
- 596          /***********************************************************************
- 597          @Function:    监控事件检测
- 598          @Input:       (void)
- 599          @Output:      (void)
- 600          @Description: 每个楼层分支器可以连接4个住宅home1-home4
- 601                  当有住宅监控时POWER_HOME_GPIO(home1-4)被拉低
- 602          @Author:      kevin
- 603          @Date:        2021-08-24
- 604          ************************************************************************/
- 605          static void sys_monitor_check(void)
- 606          {
- 607   1          home1_monitor_check();
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 11  
+ 575          
+ 576          static void sys_call_process(HOME_ID id)
+ 577          {
+ 578   1          //open_audio_video_ch(id);
+ 579   1          call_home(id);
+ 580   1      }
+ 581          
+ 582          static BOOL check_home_monitor_sent_reset(HOME_ID id)
+ 583          {
+ 584   1          if(home_monitor_sent[id] == true) {
+ 585   2              return false;
+ 586   2          }
+ 587   1          return true;
+ 588   1      
+ 589   1      }
+ 590          static void intercom_wait_ack(void)
+ 591          {
+ 592   1      
+ 593   1          if (Intercom.send_count > 0) {
+ 594   2              Intercom.send_count--;
+ 595   2              if(Intercom.monitor_status == MONITOR_START_WAIT_ACK) {
+ 596   3                  send_can_cmd_encode(CMD_MONITOR_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 597   3              } else if(Intercom.monitor_status == MONITOR_END_WAIT_ACK) {
+ 598   3                  send_can_cmd_encode(CMD_MONITOR_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 599   3              }
+ 600   2              if(Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
+ 601   3                  send_can_cmd_encode(CMD_UNLOCK_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 602   3              } else if(Intercom.unlock_status == UNLOCK_END_WAIT_ACK) {
+ 603   3                  send_can_cmd_encode(CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 604   3              }
+ 605   2              set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
+ 606   2          } else {
+ 607   2              if((Intercom.monitor_status == MONITOR_START_WAIT_ACK) || (Intercom.monitor_status == MONITOR_END_
+             -WAIT_ACK)) {
+ 608   3                  Intercom.monitor_status = MONITOR_IDLE;
+ 609   3              }
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 11  
 
- 608   1          home2_monitor_check();
- 609   1          home3_monitor_check();
- 610   1          home4_monitor_check();
- 611   1          home_monitor_end_check();
- 612   1      }
- 613          
- 614          
- 615          /***********************************************************************
- 616          @Function:    楼层号事件检测
- 617          @Input:       (void)
- 618          @Output:      (void)
- 619          @Description: 获取楼层分支器房号
- 620          @Author:      kevin
- 621          @Date:        2021-08-24
- 622          ***********************************************************************/
- 623          static void sys_get_hoom_id(void)
- 624          {
- 625   1          uint8_t i;
- 626   1          for(i = 0; i < 4; i++) {
- 627   2              Intercom.home1_id[i] = UserData.home1_id[i];
- 628   2              Intercom.home2_id[i] = UserData.home2_id[i];
- 629   2              Intercom.home3_id[i] = UserData.home3_id[i];
- 630   2              Intercom.home4_id[i] = UserData.home4_id[i];
- 631   2          }
+ 610   2              if((Intercom.unlock_status == UNLOCK_START_WAIT_ACK) || (Intercom.unlock_status == UNLOCK_END_WAIT
+             -_ACK)) {
+ 611   3                  Intercom.unlock_status = UNLOCK_IDLE;
+ 612   3              }
+ 613   2          }
+ 614   1      
+ 615   1      }
+ 616          
+ 617          /***********************************************************************
+ 618          @Function:    开锁事件处理
+ 619          @Input:       (void)
+ 620          @Output:      (void)
+ 621          @Description: 发送开锁指令到CAN总线
+ 622          @Author:      kevin
+ 623          @Date:        2021-08-26
+ 624          ***********************************************************************/
+ 625          static void sys_unlock_start_process(void)
+ 626          {
+ 627   1      
+ 628   1          Intercom.unlock_status = UNLOCK_START_WAIT_ACK;
+ 629   1          Intercom.send_count = 3;
+ 630   1          send_can_cmd_encode(CMD_UNLOCK_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 631   1          set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
  632   1      }
  633          
- 634          /***********************************************************************
- 635          @Function:    系统事件检测
- 636          @Input:       (void)
- 637          @Output:      (void)
- 638          @Description:
- 639          @Author:      kevin
- 640          @Date:        2021-08-24
- 641          ***********************************************************************/
- 642          static void sys_event_check(void)
- 643          {
- 644   1          if(update_branch_target()) {
- 645   2              sys_get_hoom_id();
- 646   2              sys_intercome_check();
- 647   2          }
- 648   1          sys_unlock_check();
- 649   1          sys_monitor_check();
- 650   1          sys_timer_check();
- 651   1          brancher_link_status_check();
- 652   1      }
- 653          
- 654          
- 655          
- 656          
- 657          static void sys_call_process(HOME_ID id)
- 658          {
- 659   1          //open_audio_video_ch(id);
- 660   1          call_home(id);
- 661   1      }
- 662          
- 663          static BOOL check_home_monitor_sent_reset(HOME_ID id)
- 664          {
- 665   1          if(home_monitor_sent[id] == true) {
- 666   2              return false;
- 667   2          }
- 668   1          return true;
- 669   1      
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 12  
+ 634          
+ 635          /***********************************************************************
+ 636          @Function:    关锁事件处理
+ 637          @Input:       (void)
+ 638          @Output:      (void)
+ 639          @Description: 发送关锁指令到CAN总线
+ 640          @Author:      kevin
+ 641          @Date:        2021-08-26
+ 642          ***********************************************************************/
+ 643          static void sys_unlock_end_process(void)
+ 644          {
+ 645   1      
+ 646   1          Intercom.unlock_status = UNLOCK_END_WAIT_ACK;
+ 647   1          Intercom.send_count = 3;
+ 648   1          send_can_cmd_encode(CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 649   1          set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
+ 650   1      }
+ 651          
+ 652          
+ 653          /***********************************************************************
+ 654          @Function:    监控事件处理
+ 655          @Input:       (HOME_ID) 房间监控事件
+ 656          @Output:      (void)
+ 657          @Description: 发送开始监控指令到CAN总线
+ 658          @Author:      kevin
+ 659          @Date:        2021-08-26
+ 660          ***********************************************************************/
+ 661          static void sys_monitor_start_process(HOME_ID id)
+ 662          {
+ 663   1          if(Intercom.monitor_status == MONITOR_IDLE||check_home_monitor_sent_reset(id)) {
+ 664   2              home_monitor_sent[id] = true;
+ 665   2              Intercom.monitor_status = MONITOR_START_WAIT_ACK;
+ 666   2              Intercom.send_count = 3;
+ 667   2              send_can_cmd_encode(CMD_MONITOR_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 668   2              set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
+ 669   2          }
+ 670   1          //open_audio_video_ch(id);
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 12  
 
- 670   1      }
- 671          static void intercom_wait_ack(void)
- 672          {
- 673   1      
- 674   1          if (Intercom.send_count > 0) {
- 675   2              Intercom.send_count--;
- 676   2              if(Intercom.monitor_status == MONITOR_START_WAIT_ACK) {
- 677   3                  send_can_cmd_encode(CMD_MONITOR_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 678   3              } else if(Intercom.monitor_status == MONITOR_END_WAIT_ACK) {
- 679   3                  send_can_cmd_encode(CMD_MONITOR_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 680   3              }
- 681   2              if(Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
- 682   3                  send_can_cmd_encode(CMD_UNLOCK_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 683   3              } else if(Intercom.unlock_status == UNLOCK_END_WAIT_ACK) {
- 684   3                  send_can_cmd_encode(CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 685   3              }
- 686   2              set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
- 687   2          } else {
- 688   2              if((Intercom.monitor_status == MONITOR_START_WAIT_ACK) || (Intercom.monitor_status == MONITOR_END_
-             -WAIT_ACK)) {
- 689   3                  Intercom.monitor_status = MONITOR_IDLE;
- 690   3              }
- 691   2              if((Intercom.unlock_status == UNLOCK_START_WAIT_ACK) || (Intercom.unlock_status == UNLOCK_END_WAIT
-             -_ACK)) {
- 692   3                  Intercom.unlock_status = UNLOCK_IDLE;
- 693   3              }
- 694   2          }
- 695   1      
- 696   1      }
- 697          
- 698          /***********************************************************************
- 699          @Function:    开锁事件处理
- 700          @Input:       (void)
- 701          @Output:      (void)
- 702          @Description: 发送开锁指令到CAN总线
- 703          @Author:      kevin
- 704          @Date:        2021-08-26
- 705          ***********************************************************************/
- 706          static void sys_unlock_start_process(void)
- 707          {
- 708   1      
- 709   1          Intercom.unlock_status = UNLOCK_START_WAIT_ACK;
- 710   1          Intercom.send_count = 3;
- 711   1          send_can_cmd_encode(CMD_UNLOCK_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 712   1          set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
- 713   1      }
- 714          
- 715          
- 716          /***********************************************************************
- 717          @Function:    关锁事件处理
- 718          @Input:       (void)
- 719          @Output:      (void)
- 720          @Description: 发送关锁指令到CAN总线
- 721          @Author:      kevin
- 722          @Date:        2021-08-26
- 723          ***********************************************************************/
- 724          static void sys_unlock_end_process(void)
- 725          {
- 726   1      
- 727   1          Intercom.unlock_status = UNLOCK_END_WAIT_ACK;
- 728   1          Intercom.send_count = 3;
- 729   1          send_can_cmd_encode(CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 13  
+ 671   1      }
+ 672          
+ 673          
+ 674          /***********************************************************************
+ 675          @Function:    监控事件处理
+ 676          @Input:       (void)
+ 677          @Output:      (void)
+ 678          @Description: 发送结束监控指令到CAN总线
+ 679          @Author:      kevin
+ 680          @Date:        2021-08-26
+ 681          ***********************************************************************/
+ 682          static void sys_monitor_end_process(void)
+ 683          {
+ 684   1      
+ 685   1          Intercom.send_count = 3;
+ 686   1          //close_audio_video_ch(TOTAL_HOME_ID);
+ 687   1          send_can_cmd_encode(CMD_MONITOR_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+ 688   1          set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
+ 689   1      }
+ 690          
+ 691          static void sys_open_audio_video_process(HOME_ID id)
+ 692          {
+ 693   1      
+ 694   1          //open_audio_video_ch(id);
+ 695   1      }
+*** WARNING C280 IN LINE 691 OF ..\code\msg_event.c: 'id': unreferenced local variable
+ 696          
+ 697          static void sys_close_audio_video_process(HOME_ID id)
+ 698          {
+ 699   1      
+ 700   1          //close_audio_video_ch(id);
+ 701   1      }
+*** WARNING C280 IN LINE 697 OF ..\code\msg_event.c: 'id': unreferenced local variable
+ 702          
+ 703          
+ 704          
+ 705          /***************************************************************
+ 706          @Function:    系统事件处理
+ 707          @Input:       (void)
+ 708          @Output:      (void)
+ 709          @Description: 当检测到有系统事件发生时做出相对应的事件处理
+ 710          @Author:      kevin
+ 711          @Date:        2022-02-17
+ 712          ****************************************************************/
+ 713          static void msg_event_process(Event* ev)
+ 714          {
+ 715   1          switch(ev->type) {
+ 716   2          case EVENT_TYPE_TIMER:
+ 717   2              sys_timer_process(ev->arg1);
+ 718   2              break;
+ 719   2          case EVENT_TYPE_CALL:
+ 720   2              sys_call_process(ev->arg1);
+ 721   2              break;
+ 722   2          case EVENT_TYPE_UNLOCK_START:
+ 723   2              sys_unlock_start_process();
+ 724   2              break;
+ 725   2          case EVENT_TYPE_UNLOCK_END:
+ 726   2              sys_unlock_end_process();
+ 727   2              break;
+ 728   2          case EVENT_TYPE_MONITOR_START:
+ 729   2              sys_monitor_start_process(ev->arg1);
+ 730   2              break;
+C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 19:21:50 PAGE 13  
 
- 730   1          set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
- 731   1      }
- 732          
- 733          
- 734          /***********************************************************************
- 735          @Function:    监控事件处理
- 736          @Input:       (HOME_ID) 房间监控事件
- 737          @Output:      (void)
- 738          @Description: 发送开始监控指令到CAN总线
- 739          @Author:      kevin
- 740          @Date:        2021-08-26
- 741          ***********************************************************************/
- 742          static void sys_monitor_start_process(HOME_ID id)
- 743          {
- 744   1          if(Intercom.monitor_status == MONITOR_IDLE||check_home_monitor_sent_reset(id)) {
- 745   2              home_monitor_sent[id] = true;
- 746   2              Intercom.monitor_status = MONITOR_START_WAIT_ACK;
- 747   2              Intercom.send_count = 3;
- 748   2              send_can_cmd_encode(CMD_MONITOR_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 749   2              set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
- 750   2          }
- 751   1          //open_audio_video_ch(id);
- 752   1      }
- 753          
- 754          
- 755          /***********************************************************************
- 756          @Function:    监控事件处理
- 757          @Input:       (void)
- 758          @Output:      (void)
- 759          @Description: 发送结束监控指令到CAN总线
- 760          @Author:      kevin
- 761          @Date:        2021-08-26
- 762          ***********************************************************************/
- 763          static void sys_monitor_end_process(void)
- 764          {
- 765   1      
- 766   1          Intercom.send_count = 3;
- 767   1          //close_audio_video_ch(TOTAL_HOME_ID);
- 768   1          send_can_cmd_encode(CMD_MONITOR_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
- 769   1          set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
- 770   1      }
- 771          
- 772          static void sys_open_audio_video_process(HOME_ID id)
- 773          {
- 774   1      
- 775   1          //open_audio_video_ch(id);
- 776   1      }
-*** WARNING C280 IN LINE 772 OF ..\code\msg_event.c: 'id': unreferenced local variable
- 777          
- 778          static void sys_close_audio_video_process(HOME_ID id)
- 779          {
- 780   1      
- 781   1          //close_audio_video_ch(id);
- 782   1      }
-*** WARNING C280 IN LINE 778 OF ..\code\msg_event.c: 'id': unreferenced local variable
- 783          
- 784          
- 785          
- 786          /***************************************************************
- 787          @Function:    系统事件处理
- 788          @Input:       (void)
- 789          @Output:      (void)
-C51 COMPILER V9.54   MSG_EVENT                                                             12/18/2026 14:41:18 PAGE 14  
-
- 790          @Description: 当检测到有系统事件发生时做出相对应的事件处理
- 791          @Author:      kevin
- 792          @Date:        2022-02-17
- 793          ****************************************************************/
- 794          static void msg_event_process(Event* ev)
- 795          {
- 796   1          switch(ev->type) {
- 797   2          case EVENT_TYPE_TIMER:
- 798   2              sys_timer_process(ev->arg1);
- 799   2              break;
- 800   2          case EVENT_TYPE_CALL:
- 801   2              sys_call_process(ev->arg1);
- 802   2              break;
- 803   2          case EVENT_TYPE_UNLOCK_START:
- 804   2              sys_unlock_start_process();
- 805   2              break;
- 806   2          case EVENT_TYPE_UNLOCK_END:
- 807   2              sys_unlock_end_process();
- 808   2              break;
- 809   2          case EVENT_TYPE_MONITOR_START:
- 810   2              sys_monitor_start_process(ev->arg1);
- 811   2              break;
- 812   2          case EVENT_TYPE_MONITOR_END:
- 813   2              sys_monitor_end_process();
- 814   2              break;
- 815   2          case EVENT_TYPE_OPEN_AUDIO_VIDEO:
- 816   2              sys_open_audio_video_process(ev->arg1);
- 817   2              break;
- 818   2          case EVENT_TYPE_CLOSE_AUDIO_VIDEO:
- 819   2              sys_close_audio_video_process(ev->arg1);
- 820   2              break;
- 821   2          }
- 822   1      }
- 823          
- 824          
- 825          void msg_run(void)
- 826          {
- 827   1          Event ev;
- 828   1          while(1) {
- 829   2              WDTCR |= (0x01<<4);     //清除看门狗
- 830   2              sys_event_check();
- 831   2              if(msg_event_get(&ev)) {
- 832   3                  msg_event_process(&ev);
- 833   3              }
- 834   2          }
- 835   1      }
+ 731   2          case EVENT_TYPE_MONITOR_END:
+ 732   2              sys_monitor_end_process();
+ 733   2              break;
+ 734   2          case EVENT_TYPE_OPEN_AUDIO_VIDEO:
+ 735   2              sys_open_audio_video_process(ev->arg1);
+ 736   2              break;
+ 737   2          case EVENT_TYPE_CLOSE_AUDIO_VIDEO:
+ 738   2              sys_close_audio_video_process(ev->arg1);
+ 739   2              break;
+ 740   2          }
+ 741   1      }
+ 742          
+ 743          
+ 744          void msg_run(void)
+ 745          {
+ 746   1          Event ev;
+ 747   1          while(1) {
+ 748   2              WDTCR |= (0x01<<4);     //清除看门狗
+ 749   2              sys_event_check();
+ 750   2              if(msg_event_get(&ev)) {
+ 751   3                  msg_event_process(&ev);
+ 752   3              }
+ 753   2          }
+ 754   1      }
 
 
 MODULE INFORMATION:   STATIC OVERLAYABLE
-   CODE SIZE        =   3845    ----
+   CODE SIZE        =   3490    ----
    CONSTANT SIZE    =     40    ----
-   XDATA SIZE       =    342     111
+   XDATA SIZE       =    342      99
    PDATA SIZE       =   ----    ----
    DATA SIZE        =   ----    ----
    IDATA SIZE       =   ----    ----
