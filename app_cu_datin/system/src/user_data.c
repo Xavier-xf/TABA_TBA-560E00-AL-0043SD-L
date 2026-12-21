@@ -8,7 +8,6 @@
 #define FACTORY_CONF_FILE_PATH "/app/data/factory.ini" // 出厂默认配置文件路径
 #define DATA_PATH "/app/data"                          // 数据存储根目录
 #define USER_DATA_PATH DATA_PATH "/user_data"          // 用户核心数据文件路径（存储单元号等）
-#define CARD_ID_DATA_PATH DATA_PATH "/card_data"       // 卡片ID数据文件路径
 
 static dictionary *data_ptr = NULL; // iniparser字典指针，用于解析INI配置文件
 
@@ -16,7 +15,6 @@ static int default_int_data[CONFIGURE_MAX] = {0, 2, 0, 0, 249}; // 默认整型�
 static int int_data[CONFIGURE_MAX] = {0, 2, 0, 0, 249};         // 当前生效的整型配置数据（如单元号、参数等）
 
 static char *password_string_data[2][32] = {{0}, {0}};             // 字符串配置数据（主要存储解锁密码等）
-static char card_id_string_data[USER_CARD_TOTAL][32] = {{0}, {0}}; // 卡片ID数据数组
 static char default_string_data[2][32] = {
     // 默认字符串配置（初始密码）
     {"1 2 3 4 5 6"},
@@ -74,92 +72,6 @@ void user_data_save(void)
         return;
     }
     fclose(fp);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : card_id_data_init
- * 功能说明 : 初始化卡片ID数据（从文件加载card_id_string_data数组）
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 从CARD_ID_DATA_PATH读取数据，读取失败打印错误日志
- *********************************************************************************************************/
-void card_id_data_init(void)
-{
-    FILE *fp = fopen(CARD_ID_DATA_PATH, "rb");
-    if (fp == NULL)
-    {
-        LOG_RED("init open %s fail\n\r", CARD_ID_DATA_PATH);
-        return;
-    }
-    if (!fread(&card_id_string_data, 1, sizeof(card_id_string_data), fp))
-    {
-        LOG_RED("fread %s fail\n\r", CARD_ID_DATA_PATH);
-        return;
-    }
-    fclose(fp);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : get_card_id_data
- * 功能说明 : 获取指定卡号对应的卡片ID字符串
- * 形    参 : card_number - 卡片编号（索引）
- * 返 回 值 : char* - 卡片ID字符串指针，越界时返回数组对应位置（未做索引校验）
- * 备    注 : 直接返回数组元素，需确保card_number在USER_CARD_TOTAL范围内
- *********************************************************************************************************/
-char *get_card_id_data(int card_number)
-{
-    return (char *)card_id_string_data[card_number];
-}
-
-/*********************************************************************************************************
- * 函 数 名 : deleteAllCard
- * 功能说明 : 删除所有卡片ID数据
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 先打印当前单元号日志，再清空card_id_string_data数组所有元素
- *********************************************************************************************************/
-void deleteAllCard(void)
-{
-    memset(card_id_string_data, 0, sizeof(card_id_string_data));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : set_card_id_data
- * 功能说明 : 设置指定卡号的卡片ID字符串
- * 形    参 : card_number - 卡片编号（索引）；string - 卡片ID字符串
- * 返 回 值 : 无
- * 备    注 : 先清空目标数组元素（32字节），再拷贝字符串，打印设置日志
- *********************************************************************************************************/
-void set_card_id_data(unsigned int card_number, char *string)
-{
-    memset(card_id_string_data[card_number], 0, 32);
-    strcpy(card_id_string_data[card_number], string);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : card_id_data_save
- * 功能说明 : 保存卡片ID数据到文件（card_id_string_data数组持久化）
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 写入CARD_ID_DATA_PATH文件，打印保存开始/结束日志，失败打印错误日志
- *********************************************************************************************************/
-void card_id_data_save(void)
-{
-    LOG_WHITE(" start save card data\n");
-    FILE *fp = fopen(CARD_ID_DATA_PATH, "wb");
-    if (fp == NULL)
-    {
-        LOG_RED("save open %s fail\n\r", CARD_ID_DATA_PATH);
-        return;
-    }
-
-    if (!fwrite(&card_id_string_data, sizeof(card_id_string_data), 1, fp))
-    {
-        LOG_RED("write %s fail\n\r", CARD_ID_DATA_PATH);
-        return;
-    }
-    fclose(fp);
-    LOG_WHITE("save card data over\n");
 }
 
 /*********************************************************************************************************

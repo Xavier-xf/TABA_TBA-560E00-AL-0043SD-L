@@ -9,7 +9,6 @@
 STR_UserData UserData;
 STR_DialClass DialClass;
 STR_CallingClass CallingClass;
-WhereToConnect whichAway;
 layout layout_settings;
 static const layout *page;
 static void (*keys[KEY_INDEX_TOTAL])(void);

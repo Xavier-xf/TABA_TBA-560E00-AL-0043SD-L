@@ -110,7 +110,7 @@ static void system_set_time_set_font_display(void)
 /*********************************************************/
 static void system_set_reset_font_display(void)
 {
-	position pos = {{112, 149}, {150, 25}};
+	position pos = {{112, 149}, {210, 30}};
 	text floor_set;
 
 	gui_erase(&pos, 0x00);
@@ -186,7 +186,7 @@ static void system_set_dialog_box_init(void)
 	resource box_res = resource_get(ROM_R_IMG_CARD_MANEAGE_POP_UP_PNG);
 	icon_init(&box, &box_pos, &box_res);
 
-	position text1_pos = {{165, 80}, {155, 30}};
+	position text1_pos = {{130, 80}, {220, 30}};
 	text_init(&font.text1, &text1_pos, 20);
 	font.string1 = font_str(STR_SYSTEM_SET_RESET);
 
@@ -234,7 +234,7 @@ static void system_set_focus_display(void)
 
 static void ClearScreen(void)
 {
-	position pos = {{0, 0}, {480, 195}};
+	position pos = {{0, 0}, {480, 193}};
 	gui_erase(&pos, 0x00);
 }
 

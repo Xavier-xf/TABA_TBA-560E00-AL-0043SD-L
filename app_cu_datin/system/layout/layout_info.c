@@ -2,6 +2,7 @@
 #include "ui_api.h"
 #include "rom.h"
 #include "layout_base.h"
+#include <string.h>
 
 #define INIT_UNLOCK_PASSWORD "1 2 3 4 5 6"
 #define INIT_SYSTEM_PASSWORD "1 2 3 4 5 6"
@@ -74,13 +75,19 @@ static void factorySettingWithProgress(void)
     case RESET_STAGE_CLEAR_CARDS:
         // 复位时删除已添加的卡
         pthread_mutex_lock(&mutex);
-        int index = get_int_conf(UNIT_NUMBER_INDEX);
-        for (int i = 0; i < index; i++)
+        if (!card_factory_clear())
         {
-            UserData.unit_number[i] = -1;
+            pthread_mutex_unlock(&mutex);
+            is_resetting = 0;
+            message = NONE;
+            position pos = {{0, 54}, {SCREENWIDTH, 50}};
+            text error;
+            gui_erase(&pos, 0x00);
+            text_init(&error, &pos, 24);
+            text_display(&error, font_str(STR_HOME_ID_SET_FAIL));
+            return;
         }
-        deleteAllCard();
-        card_id_data_save();
+        memset(UserData.unit_number, 0xff, sizeof(UserData.unit_number));
         user_data_save();
         set_int_conf(UNIT_NUMBER_INDEX, 0);
         pthread_mutex_unlock(&mutex);
@@ -230,6 +237,8 @@ static void layout_info_timer(void)
         // 执行当前阶段的操作
         factorySettingWithProgress();
 
+        if (!is_resetting)
+            return;
         // 更新显示
         restoringFactoryDisplay();
 
@@ -252,6 +261,8 @@ static void layout_info_timer(void)
             }
         }
     }
+    else if (message == NONE && ++info_delay_count > 120)
+        os_layout_goto(&layout_dial);
     else if (message == RESET_FINISH)
     {
         info_delay_count++;

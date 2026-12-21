@@ -23,7 +23,7 @@ typedef struct
 /* 重大修改.功能修复.局部修复			dev/alpha/beta ->开发/内部/外部测试版 */
 /* 主版本号.次版本号.修正版本号.日期版本号_阶段版本号*/
 #define VERSION_STATE "dev"
-#define VERSION_NUMBER "v2.1.9"
+#define VERSION_NUMBER "v2.1.10"
 #define SYSTEM_VERSION VERSION_NUMBER "_" VERSION_STATE
 /*
 v2.1.8_beta1
@@ -48,8 +48,6 @@ v2.1.8_beta1
 #include "layout_home_id_set.h"
 #include "layout_card_manage.h"
 #include "layout_time_set.h"
-#include "layout_card_number.h"
-#include "layout_swiping_card.h"
 #include "layout_info.h"
 #include "layout_OutPUT.h"
 #include <pthread.h>
@@ -70,14 +68,6 @@ v2.1.8_beta1
 
 typedef enum
 {
-	FROM_NONE = 0x00,
-	FROM_OUTDOOR, // 从室外打开
-	FROM_INDOOR,  // 从室内打开
-	CONNECTED
-} WhereToConnect;
-
-typedef enum
-{
 	NONE = 0x00,
 	RESET_PASSWORD, // pcb按下重置按钮 重置 密码
 	RESET_SYSTEM,	// 系统设置界面的[reset] 恢复出厂设置
@@ -85,8 +75,6 @@ typedef enum
 } INFO;
 
 extern INFO message;
-extern WhereToConnect whichAway;
-extern pthread_mutex_t card_mutex;
 
 extern void taba_btn_display(void);
 extern void gregorian_to_jalali(long gy, long gm, long gd, long out[]);

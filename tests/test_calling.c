@@ -9,7 +9,6 @@
 
 STR_DialClass DialClass;
 STR_HomeIdSetClass HomeIdSetClass;
-WhereToConnect whichAway;
 layout layout_dial;
 static unsigned long long now = UINT32_MAX - 1000u;
 static unsigned char rx[10];
@@ -138,7 +137,7 @@ static void test_normal(void)
     frame(CMD_ACK, 0);
     assert(intercom_call_poll() == CALL_MATCHED);
     frame(CMD_MONITOR_START, -1);
-    assert(camera && mic && amp && whichAway == CONNECTED);
+    assert(camera && mic && amp && intercom_call_mutes_keys());
     for (int i = 0; i < 200; ++i) tick(31); // Past the old 80 ticks and uint32 rollover.
     assert(visible && intercom_call_poll() == CALL_ACTIVE);
     frame(CMD_MONITOR_END, -1);
@@ -185,7 +184,7 @@ static void test_cancel(void)
     enter(9);
     int sent = dials;
     back();
-    assert(!visible && whichAway == FROM_NONE && !DialClass.home_id[3]);
+    assert(!visible && !intercom_call_mutes_keys() && !DialClass.home_id[3]);
     enter(10);
     frame(CMD_ACK, 0);
     tick(299);
@@ -210,6 +209,22 @@ static void test_cancel(void)
     assert(Intercom.status == INT_READ_MONITOR_STATUS && camera);
     tick(800);
     assert(!camera && Intercom.status == INT_IDLE);
+}
+static void test_redial_tone(void)
+{
+    enter(9);
+    frame(CMD_ACK, 0);
+    frame(CMD_MONITOR_START, -1);
+    assert(intercom_call_mutes_keys());
+    back(); // No B5 or timer tick between X and the next digit.
+    assert(!intercom_call_mutes_keys() && camera && mic && amp);
+    frame(CMD_MONITOR_START, -1);
+    assert(!intercom_call_mutes_keys());
+    enter(10);
+    assert(target == 10 && !intercom_call_mutes_keys());
+    back();
+    assert(!intercom_call_mutes_keys() && camera);
+    end_monitor();
 }
 static void test_existing_monitor(void)
 {
@@ -281,7 +296,7 @@ static void test_guard_and_language(void)
     frame(CMD_MONITOR_START, -1);
     tick(5000);
     back();
-    assert(camera && !visible);
+    assert(camera && !visible && !intercom_call_mutes_keys());
     end_monitor();
     lang = language_persian;
     enter(1234);
@@ -297,6 +312,7 @@ int main(void)
     test_normal();
     test_failures();
     test_cancel();
+    test_redial_tone();
     test_existing_monitor();
     test_delayed_confirmation();
     test_guard_and_language();

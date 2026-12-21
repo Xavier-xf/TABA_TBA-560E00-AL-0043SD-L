@@ -169,7 +169,7 @@ char *get_string_conf(enum sys_conf index)
 {
     return index == UNLOCK_PASSWORD ? "7 1 8 2 9 3" : "4 4 4 4 4 4";
 }
-char *get_card_id_data(int n) { return n == 1 ? "ID:212121212121212121212121" : ""; }
+bool card_registered(const char *id) { return !strcmp(id, "ID:212121212121212121212121"); }
 static char card_byte;
 int uart_receive(int fd, char *buf, int len, int timeout)
 {
@@ -183,16 +183,13 @@ static void scan(char byte)
 {
     card_byte = byte;
     swiping_card_event_detect(-1);  /* Receive a complete synthetic card. */
-    swiping_card_event_detect(-1);  /* Validate against the production card state machine. */
 }
 
 /* Other dependencies of the linked layouts (presentation, audio, settings, navigation). */
 layout layout_dial, layout_settings;
-STR_CardManage CardManageClass;
 STR_UserData UserData;
 int get_int_conf(enum sys_conf i) { return 0; }
 int set_string_conf(enum sys_conf i, char *v) { assert(0 && "unexpected credential edit"); return -1; }
-bool card_manage_fill_tag_by_card_id(char *id) { return false; }
 void os_layout_goto(const layout *to) {}
 void goto_layout_standby(void) {}
 bool standby_timer_open(int ms, void (*f)(void)) { return true; }

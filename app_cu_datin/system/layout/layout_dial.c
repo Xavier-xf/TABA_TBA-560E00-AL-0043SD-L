@@ -800,12 +800,11 @@ static void dial_key_register(void)
  * 功能说明 : 拨号布局的初始化函数
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 初始化数字输入对话框，重置刷卡模式为空闲状态
+ * 备    注 : 初始化数字输入对话框
  *********************************************************************************************************/
 static void layout_dial_init(void)
 {
 	dial_number_dialog_box_init();
-	SwipingCard.mode = CARD_IDLE_MODE;
 }
 
 /*********************************************************************************************************
@@ -850,30 +849,6 @@ static void layout_dial_quit(void)
 	memset(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1, 0, 10);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : layout_dial_timer
- * 功能说明 : 拨号布局的定时器回调函数
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 连接状态下等待3秒后启用触摸音，通过计数实现3秒延时（120次定时器周期）
- *********************************************************************************************************/
-static void layout_dial_timer(void)
-{
-	static int wait3s_count = 0;
-
-	if (whichAway == CONNECTED)
-	{
-		// LOG_WHITE("call from out door ,so indoor must be playing sound, now wait 3 seconds\n");
-		wait3s_count++;
-		if (wait3s_count >= 120)
-		{
-			LOG_WHITE("after 3 seconds ,we need enable touch tone, set [whichAway] = FROM_NONE to enable it\n");
-			whichAway = FROM_NONE;
-			wait3s_count = 0;
-		}
-	}
-}
-
 STR_WidgetDialogBox DialNumberDialogBox;
 
 STR_WidgetDialogBox *DialDialogBox[DIAL_TOTAL_DIALOG_BOX] = {
@@ -889,4 +864,4 @@ layout layout_dial = {
 	.init = layout_dial_init,
 	.enter = layout_dial_enter,
 	.quit = layout_dial_quit,
-	.timer = layout_dial_timer};
+	.timer = NULL};

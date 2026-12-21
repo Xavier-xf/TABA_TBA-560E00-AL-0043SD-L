@@ -280,7 +280,6 @@ static void standby_data_init(void)
 	SettingsClass.cur_focus = SYSTEM_SET_FOCUS;
 	SystemSetClass.cur_focus.main = LANGUAGE_SET_FOCUS;
 	SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
-	SwipingCard.mode = CARD_IDLE_MODE;
 }
 
 static void layout_standby_timer(void)

@@ -2,15 +2,13 @@
 #include "signal.h"
 
 INFO message = NONE;                  // 跳转至信息界面时传递的状态信息
-WhereToConnect whichAway = FROM_NONE; // 连接来源标识（NONE/门外呼叫/室内呼叫等）
-pthread_mutex_t card_mutex;           // 卡片操作互斥锁，保护卡片相关临界资源
 
 /*********************************************************************************************************
  * 函 数 名 : layout_init
- * 功能说明 : 初始化所有布局模块及卡片操作互斥锁
+ * 功能说明 : 初始化所有布局模块
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 依次初始化信息、拨号、密码、楼层设置、系统设置、卡片管理等布局，初始化卡片互斥锁
+ * 备    注 : 依次初始化信息、拨号、密码、楼层设置、系统设置、卡片管理等布局
  *********************************************************************************************************/
 void layout_init(void)
 {
@@ -19,12 +17,8 @@ void layout_init(void)
     layout_password.init();
     layout_home_id_set.init();
     layout_system_set.init();
-    layout_card_manage.init();
-    layout_card_number.init();
     layout_standby.init();
     layout_OutPUT.init();
-
-    pthread_mutex_init(&card_mutex, NULL);
 }
 
 /*********************************************************************************************************

@@ -82,7 +82,6 @@ void os_layout_goto(const layout *to)
 }
 
 /* Hardware and other pages referenced by the layout, but not under test. */
-STR_SwipingCardClass SwipingCard;
 STR_CallingClass CallingClass;
 layout layout_calling, layout_system_set, layout_card_manage, layout_OutPUT;
 STR_SystemSetClass SystemSetClass;

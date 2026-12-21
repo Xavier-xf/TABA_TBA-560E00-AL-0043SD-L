@@ -160,10 +160,11 @@ static void set_password_set_font_display(void)
  *********************************************************************************************************/
 static void set_floor_set_font_display(void)
 {
-	position pos = {{330, 36}, {70, 30}};
+	bool persian = language_get() == language_persian;
+	position pos = {{326, 35}, {96, 32}};
 	text floor_set;
 
-	text_init(&floor_set, &pos, 20);
+	text_init(&floor_set, &pos, persian ? 17 : 20);
 	floor_set.align = LEFT_TOP;
 	text_display(&floor_set, font_str(STR_SET_CONFIGURE_UNIT_ADDR));
 }

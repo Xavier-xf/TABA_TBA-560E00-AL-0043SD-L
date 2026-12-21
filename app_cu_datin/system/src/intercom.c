@@ -124,12 +124,19 @@ static void defer_next_call(void)
 	cancelled_ms = os_get_ms();
 }
 
+// 按键音只跟随本机呼叫页，不跟随公共监控通道。按键回调不等待串口锁。
+static bool call_keys_muted;
+
+bool intercom_call_mutes_keys(void)
+{
+	return __atomic_load_n(&call_keys_muted, __ATOMIC_RELAXED);
+}
+
 static void call_finish(CALL_STATUS result)
 {
 	if (Intercom.status == INT_WAIT_ACK)
 		Intercom.status = INT_IDLE;
-	if (whichAway == FROM_OUTDOOR)
-		whichAway = FROM_NONE;
+	__atomic_store_n(&call_keys_muted, false, __ATOMIC_RELAXED);
 	outgoing.status = result;
 }
 
@@ -155,14 +162,8 @@ static void intercom_monitor_start_process(void)
 
 	ak_get_ostime(&g_monitor_2min_start_time);
 
-	if (whichAway != FROM_OUTDOOR)
-	{
-		whichAway = FROM_INDOOR;
-	}
-	if (whichAway == FROM_OUTDOOR)
-	{
-		whichAway = CONNECTED;
-	}
+	if (!outgoing.monitor_at_start && (outgoing.status == CALL_WAIT_ACK || outgoing.status == CALL_ACTIVE))
+		__atomic_store_n(&call_keys_muted, true, __ATOMIC_RELAXED);
 }
 
 static void intercom_monitor_end_process(void)
@@ -175,7 +176,7 @@ static void intercom_monitor_end_process(void)
 	if (outgoing.status == CALL_ACTIVE)
 		outgoing.status = CALL_END_CHECK;
 
-	whichAway = FROM_NONE;
+	__atomic_store_n(&call_keys_muted, false, __ATOMIC_RELAXED);
 }
 
 // B7 只带通道和房号。串口线程收帧，页面定时器取整组结果，禁止逐帧写 UI。
@@ -705,10 +706,7 @@ static void call_send_if_ready(uint32_t now)
 	outgoing.sent_ms = now;
 	outgoing.status = CALL_WAIT_ACK;
 	if (!outgoing.monitor_at_start)
-	{
 		Intercom.status = INT_WAIT_ACK;
-		whichAway = FROM_OUTDOOR;
-	}
 	Intercom.send_cmd(CMD_DIAL, n / 1000, n / 100 % 10, n / 10 % 10, n % 10);
 }
 

@@ -29,8 +29,6 @@ const char *key_diag_page(const layout *page)
 	PAGE(OutPUT);
 	PAGE(home_id_set);
 	PAGE(card_manage);
-	PAGE(card_number);
-	PAGE(swiping_card);
 	PAGE(calling);
 	PAGE(info);
 #undef PAGE
@@ -40,7 +38,7 @@ const char *key_diag_page(const layout *page)
 
 static void button_down_pro_func(void)
 {
-	if (whichAway != CONNECTED)
+	if (!intercom_call_mutes_keys())
 		touch_sound_play();
 	else
 		KD_INC(KD_MUTED_CALL);

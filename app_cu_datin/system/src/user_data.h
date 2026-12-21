@@ -23,12 +23,6 @@ typedef struct
 
 extern STR_UserData UserData;
 
-extern char *get_card_id_data(int card_number);
-extern void card_id_data_save(void);
-extern void card_id_data_init(void);
-extern void deleteAllCard(void);
-void set_card_id_data(unsigned int card_number, char *string);
-
 extern void user_data_init(void);
 extern void user_data_save(void);
 extern int get_int_conf(enum sys_conf index);
