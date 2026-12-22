@@ -596,11 +596,11 @@ bool gui_erase(const position *p, unsigned int c)
 {
     if (page != &layout_home_id_set) return true;
     if (p->point.y == 15 && p->point.x <= 380 && p->point.x + p->vector.width >= 472) *prompt = 0;
-    /* The TABA image starts at row 193. No read, retry or edit may clear it. */
+    /* No read, retry or edit may clear the TABA footer. */
     if (p->point.y == 151 && p->vector.height == 84 && p->vector.width == 480)
         logo_visible = 0; /* the confirmation dialog temporarily covers the logo */
     else
-        assert(p->point.y + p->vector.height <= 193);
+        assert(p->point.y + p->vector.height <= TABA_LOGO_Y);
     if (*retry && p->point.x <= retry_area.point.x && p->point.y <= retry_area.point.y &&
         p->point.x + p->vector.width >= retry_area.point.x + retry_area.vector.width &&
         p->point.y + p->vector.height >= retry_area.point.y + retry_area.vector.height)

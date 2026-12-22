@@ -59,21 +59,43 @@ static void label(int x, int y, int w, int h, int size, unsigned color, const ch
 	text_display(&t, value);
 }
 
-static void hint(int x, int width, KEY_INDEX key, STRING_ID id)
+typedef enum { HINT_DOWN, HINT_UP_DOWN, HINT_GUARD, HINT_DELETE, HINT_OK } CardHint;
+
+static void arrow(int x, int dir)
+{
+	for (int i = 0; i < 8; ++i)
+		fill(x - i, 172 + dir * (i - 7), 2 + i * 2, 1, WHITE);
+	fill(x - 1, dir == 1 ? 172 : 165, 4, 8, WHITE);
+}
+
+static void hint(int x, int width, CardHint key, STRING_ID id)
 {
 	bool rtl = language_get() == language_persian;
-	int left = rtl ? x + width - 34 : x;
-	fill(left, 159, 34, 28, NAVY);
-	if (key == KEY_INDEX_UP || key == KEY_INDEX_DOWN)
+	int left = rtl ? x + width - 42 : x;
+	if (key == HINT_GUARD || key == HINT_DELETE)
 	{
-		int dir = key == KEY_INDEX_UP ? 1 : -1;
-		for (int i = 0; i < 8; ++i)
-			fill(left + 16 - i, 172 + dir * (i - 7), 2 + i * 2, 1, WHITE);
-		fill(left + 15, dir == 1 ? 172 : 165, 4, 8, WHITE);
+		// 复用拨号页原图，紧贴底栏上方。
+		const resource guard = resource_get(ROM_R_IMG_CALL_PAGE_GUARD_ICON_PNG);
+		const resource star = resource_get(ROM_R_IMG_CALL_PAGE_STAR_ICON_PNG);
+		position pos = {{left, TABA_LOGO_Y - 42}, {42, 42}};
+		icon img;
+		icon_init(&img, &pos, key == HINT_GUARD ? &guard : &star);
+		icon_display(&img);
 	}
 	else
-		label(left, 159, 34, 28, 17, WHITE, key == KEY_INDEX_STAR ? "X" : "OK");
-	label(rtl ? x : x + 34, 157, width - 34, 32, 17, CYAN, font_str(id));
+	{
+		fill(left, 157, 42, 30, NAVY);
+		if (key == HINT_OK)
+			label(left, 157, 42, 30, 17, WHITE, "OK");
+		else if (key == HINT_DOWN)
+			arrow(left + 20, -1);
+		else
+		{
+			arrow(left + 11, 1);
+			arrow(left + 29, -1);
+		}
+	}
+	label(rtl ? x : x + 42, 156, width - 42, 32, 17, CYAN, font_str(id));
 }
 
 static void field(int x, int y, int w, const char *input)
@@ -99,14 +121,17 @@ static void unit_page(void)
 	label(201, 76, 276, 32, 16, CYAN, font_str(STR_RFID_AUTO));
 	if (!ui.input[0])
 	{
-		hint(20, 232, KEY_INDEX_DOWN, STR_RFID_ONE);
-		hint(325, 132, KEY_INDEX_STAR, STR_CALLING_BACK);
+		hint(20, 202, HINT_DOWN, STR_RFID_ONE);
+		hint(325, 132, HINT_GUARD, STR_CALLING_BACK);
 	}
 	else
 	{
-		hint(12, 151, KEY_INDEX_UP, STR_RFID_CLEAR);
+		hint(153, 166, HINT_GUARD, STR_RFID_CLEAR);
 		if (unit)
-			hint(188, 282, KEY_INDEX_STAR, STR_RFID_ALL);
+		{
+			hint(8, 135, HINT_UP_DOWN, STR_RFID_UNIT_NO);
+			hint(329, 143, HINT_DELETE, STR_RFID_DELETE_ALL);
+		}
 	}
 }
 
@@ -116,9 +141,13 @@ static void tag_page(void)
 	label(0, 38, 480, 30, 20, CYAN, font_str(STR_RFID_TAG));
 	label(50, 72, 100, 42, 23, YELLOW, font_str(STR_CARD_MANAGE_TAG));
 	field(150, 72, 235, ui.input);
-	hint(8, 146, KEY_INDEX_UP, STR_RFID_CLEAR);
-	hint(174, 151, KEY_INDEX_POUND, STR_RFID_FIND);
-	hint(345, 125, KEY_INDEX_STAR, ui.input[0] ? STR_DIAL_STAR_CORRE : STR_CALLING_BACK);
+	if (ui.input[0])
+	{
+		hint(20, 166, HINT_GUARD, STR_RFID_CLEAR);
+		hint(301, 156, HINT_OK, STR_RFID_FIND);
+	}
+	else
+		hint(325, 132, HINT_GUARD, STR_CALLING_BACK);
 }
 
 static void confirmation(void)
@@ -131,7 +160,14 @@ static void confirmation(void)
 	label(164, 43, 110, 35, 24, WHITE, unit);
 	if (one)
 		label(0, 76, 330, 34, 22, WHITE, ui.input);
-	label(0, one ? 108 : 86, 330, 38, 25, YELLOW, font_str(STR_RFID_SURE));
+	else
+	{
+		char count[8];
+		snprintf(count, sizeof(count), "%d", card_count(ui.match.unit));
+		label(32, 76, 180, 34, 22, WHITE, font_str(STR_RFID_COUNT));
+		label(212, 76, 60, 34, 24, WHITE, count);
+	}
+	label(0, 110, 330, 38, 25, YELLOW, font_str(STR_RFID_SURE));
 	for (int i = 0; i < 2; ++i)
 	{
 		int y = 23 + i * 70;
@@ -142,13 +178,14 @@ static void confirmation(void)
 		label(354, y, 89, 46, 26, color, font_str(i ? STR_COMMON_YES : STR_COMMON_NO));
 		label(443, y, 22, 46, 24, color, ">");
 	}
-	hint(33, 161, KEY_INDEX_POUND, STR_RFID_CONFIRM);
-	hint(289, 153, KEY_INDEX_STAR, STR_RFID_CANCEL);
+	hint(8, 135, HINT_UP_DOWN, STR_RFID_SELECT);
+	hint(161, 146, HINT_OK, STR_RFID_CONFIRM);
+	hint(329, 143, HINT_GUARD, STR_RFID_CANCEL);
 }
 
 static void display(void)
 {
-	fill(0, 0, 480, 193, BLUE);
+	fill(0, 0, 480, TABA_LOGO_Y, BLUE);
 	if (ui.page == UNIT_PAGE)
 		unit_page();
 	else if (ui.page == TAG_PAGE)
@@ -274,7 +311,7 @@ static void confirm_key(KEY_INDEX key)
 		save(one ? CARD_REMOVE_ONE : CARD_REMOVE_UNIT, &ui.match);
 		return;
 	}
-	else if (key == KEY_INDEX_STAR || key == KEY_INDEX_POUND)
+	else if (key == KEY_INDEX_GUARD || key == KEY_INDEX_POUND)
 	{
 		ui.page = one ? TAG_PAGE : UNIT_PAGE;
 		refresh(STR_TOTAL, false);
@@ -323,62 +360,76 @@ static void handle_key(KEY_INDEX key)
 		ui.input[len] = '0' + key - KEY_INDEX_0;
 		ui.input[len + 1] = 0;
 	}
-	else if (key == KEY_INDEX_UP)
-		ui.input[0] = 0;
-	else if (key == KEY_INDEX_DOWN && !len && !tag)
+	else if (key == KEY_INDEX_GUARD)
+	{
+		if (len)
+			ui.input[0] = 0;
+		else if (tag)
+			ui.page = UNIT_PAGE;
+		else
+		{
+			os_layout_goto(&layout_settings);
+			return;
+		}
+	}
+	else if (!tag && !len && key == KEY_INDEX_DOWN)
 		ui.page = TAG_PAGE;
+	else if (!tag && (key == KEY_INDEX_UP || key == KEY_INDEX_DOWN))
+	{
+		int unit = current_unit();
+		if (!unit)
+			return;
+		unit += key == KEY_INDEX_UP ? 1 : -1;
+		if (unit < 1 || unit >= CARD_UNIT_LIMIT)
+			return;
+		snprintf(ui.input, sizeof(ui.input), "%d", unit);
+	}
 	else if (key == KEY_INDEX_POUND && tag)
 	{
 		tag_ok();
 		return;
 	}
-	else if (key == KEY_INDEX_STAR)
+	else if (!tag && len && key == KEY_INDEX_STAR)
 	{
-		if (tag && len)
-			ui.input[len - 1] = 0;
-		else if (tag)
-			ui.page = UNIT_PAGE;
-		else if (!len)
+		int unit = current_unit();
+		if (!unit)
 		{
-			os_layout_goto(&layout_settings);
+			refresh(STR_RFID_INVALID, true);
 			return;
 		}
-		else if (current_unit())
+		int count = card_count(unit);
+		if (count <= 0)
 		{
-			int count = card_count(current_unit());
-			if (count <= 0)
-			{
-				refresh(count ? STR_RFID_ERROR : STR_RFID_EMPTY, true);
-				return;
-			}
-			ui.match = (CardRecord){.unit = current_unit()};
-			ui.page = CONFIRM_UNIT;
-			ui.yes = false;
-			refresh(STR_TOTAL, false);
+			refresh(count ? STR_RFID_ERROR : STR_RFID_EMPTY, true);
 			return;
 		}
+		ui.match = (CardRecord){.unit = unit};
+		ui.page = CONFIRM_UNIT;
+		ui.yes = false;
+		refresh(STR_TOTAL, false);
+		return;
 	}
 	else
 		return;
 	ui.match = (CardRecord){0};
 	bool invalid = ui.page == UNIT_PAGE && ui.input[0] && !current_unit();
-	refresh(invalid ? STR_RFID_INVALID : STR_TOTAL, invalid && key == KEY_INDEX_STAR);
+	refresh(invalid ? STR_RFID_INVALID : STR_TOTAL, false);
 }
 
 #define CARD_KEY(name) static void on_##name(void) { handle_key(KEY_INDEX_##name); }
 CARD_KEY(0) CARD_KEY(1) CARD_KEY(2) CARD_KEY(3) CARD_KEY(4)
 CARD_KEY(5) CARD_KEY(6) CARD_KEY(7) CARD_KEY(8) CARD_KEY(9)
-CARD_KEY(STAR) CARD_KEY(POUND) CARD_KEY(UP) CARD_KEY(DOWN)
+CARD_KEY(STAR) CARD_KEY(POUND) CARD_KEY(UP) CARD_KEY(DOWN) CARD_KEY(GUARD)
 
 static void card_manage_enter(void)
 {
 	static void (*const handlers[])(void) = {
 		on_0, on_1, on_2, on_3, on_4, on_5, on_6, on_7, on_8, on_9,
-		on_STAR, on_POUND, on_UP, on_DOWN};
+		on_STAR, on_POUND, on_UP, on_DOWN, on_GUARD};
 	memset(&ui, 0, sizeof(ui));
 	refresh(STR_TOTAL, false);
 	taba_btn_display();
-	for (int key = KEY_INDEX_0; key <= KEY_INDEX_DOWN; ++key)
+	for (int key = KEY_INDEX_0; key <= KEY_INDEX_GUARD; ++key)
 		key_touch_handle_register(key, KEY_STATE_DOWN, handlers[key]);
 }
 

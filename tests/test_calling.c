@@ -88,7 +88,7 @@ bool gui_erase(const position *p, unsigned int c)
 bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p}; return true; }
 bool icon_init(icon *i, const position *p, const resource *r)
 {
-    assert(p->point.y + p->vector.height <= 193 && r->id == ROM_R_IMG_CALL_PAGE_STAR_ICON_PNG);
+    assert(p->point.y + p->vector.height <= TABA_LOGO_Y && r->id == ROM_R_IMG_CALL_PAGE_STAR_ICON_PNG);
     return true;
 }
 bool icon_display(const icon *i) { return true; }

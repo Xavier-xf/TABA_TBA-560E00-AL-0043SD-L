@@ -23,7 +23,7 @@ typedef struct
 /* 重大修改.功能修复.局部修复			dev/alpha/beta ->开发/内部/外部测试版 */
 /* 主版本号.次版本号.修正版本号.日期版本号_阶段版本号*/
 #define VERSION_STATE "dev"
-#define VERSION_NUMBER "v2.1.10"
+#define VERSION_NUMBER "v2.1.12"
 #define SYSTEM_VERSION VERSION_NUMBER "_" VERSION_STATE
 /*
 v2.1.8_beta1
@@ -76,6 +76,9 @@ typedef enum
 
 extern INFO message;
 
+// PNG 按实际尺寸解码，不会按控件大小缩放或裁剪。
+#define TABA_LOGO_Y (272 - ROM_R_IMG_TABA_ICON_PNG_CY)
+#define TABA_LOGO_POS {{0, TABA_LOGO_Y}, {ROM_R_IMG_TABA_ICON_PNG_CX, ROM_R_IMG_TABA_ICON_PNG_CY}}
 extern void taba_btn_display(void);
 extern void gregorian_to_jalali(long gy, long gm, long gd, long out[]);
 extern void jalali_to_gregorian(long jy, long jm, long jd, long out[]);

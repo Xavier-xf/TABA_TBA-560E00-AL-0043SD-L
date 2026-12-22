@@ -35,7 +35,7 @@ static bool time_set_date_valid(const struct ak_date *date)
 	return date->day < days[date->month] + (date->month == 1 && leap);
 }
 
-/* 五行统一对齐，最后一行仅占 y=154..187，底栏从 y=193 开始。 */
+/* 五行统一对齐，最后一行仅占 y=154..187，不覆盖底栏。 */
 static int time_set_row_y(TIME_SET_MAIN_FOUCUS field)
 {
 	return 10 + 36 * field;

@@ -15,7 +15,7 @@ static bool in_delay_mode = false;
 
 static int password_record_error(void);
 
-/* 提示、掩码、状态行分区，所有局部擦除均在 y=193 的底栏上方。 */
+/* 提示、掩码、状态行分区，所有局部擦除均在底栏上方。 */
 static const position password_status_pos = {{16, 155}, {448, 34}};
 static int displayed_seconds = -1;
 

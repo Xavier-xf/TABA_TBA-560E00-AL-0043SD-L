@@ -11,7 +11,6 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"PRESS", "فشار دهید"},
 		{"ENTER UNIT NUMBER AND", "شماره واحد را وارد کنید و"},
 		{"TO CALL GUARD", "برای تماس با نگهبان"},
-		{"Delete", "حذف"},
 		{"TO CLEAR", "تصحیح"},
 		{"UNIT:", "واحد:"},
 		// layout calling font
@@ -103,6 +102,9 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Card saved", "کارت ذخیره شد"},
 		{"Card deleted", "کارت حذف شد"},
 		{"Unit cards deleted", "کارت های واحد حذف شدند"},
+		{"Unit No.", "شماره واحد"},
+		{"Delete all", "حذف همه"},
+		{"Select", "انتخاب"},
 };
 
 void *font_str(STRING_ID str_id)

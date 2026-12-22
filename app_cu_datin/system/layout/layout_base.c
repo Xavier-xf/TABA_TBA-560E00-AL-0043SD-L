@@ -208,12 +208,12 @@ void widget_blink(struct ak_timeval *start_cpu_time,
  * 功能说明 : 显示TABA按钮图标
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 图标位置(0,193)，尺寸180x79，资源为TABA图标PNG
+ * 备    注 : 底图按 ROM 原始尺寸贴齐屏幕下边缘。
  *********************************************************************************************************/
 void taba_btn_display(void)
 {
     icon star;
-    position star_pos = {{0, 193}, {180, 79}};
+    position star_pos = TABA_LOGO_POS;
     resource star_res = resource_get(ROM_R_IMG_TABA_ICON_PNG);
     icon_init(&star, &star_pos, &star_res);
 

@@ -130,7 +130,7 @@ static void system_set_font_display(void)
 
 static void system_set_logo_refresh(void)
 {
-	position pos = {{0, 193}, {480, 79}};
+	position pos = TABA_LOGO_POS;
 	gui_erase(&pos, 0x00);
 	taba_btn_display();
 }
@@ -234,7 +234,7 @@ static void system_set_focus_display(void)
 
 static void ClearScreen(void)
 {
-	position pos = {{0, 0}, {480, 193}};
+	position pos = {{0, 0}, {480, TABA_LOGO_Y}};
 	gui_erase(&pos, 0x00);
 }
 

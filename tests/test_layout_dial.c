@@ -30,7 +30,7 @@ static const layout *page = &layout_dial;
 static void check_bounds(const position *p)
 {
     if (page == &layout_time_set || page == &layout_password)
-        assert(p->point.y >= 193 || p->point.y + p->vector.height <= 193);
+        assert(p->point.y >= TABA_LOGO_Y || p->point.y + p->vector.height <= TABA_LOGO_Y);
 }
 static enum language lang = language_english;
 static struct ak_date rtc = {.year = 2026, .month = 0, .day = 0, .hour = 9, .minute = 5};
@@ -49,7 +49,7 @@ bool text_display(text *t, const char *str)
         ++clock_paints;
     }
     check_bounds(&t->pos);
-    if (page == &layout_password && t->pos.point.y < 193) {
+    if (page == &layout_password && t->pos.point.y < TABA_LOGO_Y) {
         if (t->pos.vector.width == 32) {
             assert(!strcmp(str, "*"));
             ++stars;

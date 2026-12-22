@@ -64,6 +64,17 @@ static void render(const char *str, int width, int size)
     assert(0 && "no rendered pixels");
 }
 
+static void card_hints(void)
+{
+    render(font_str(STR_RFID_UNIT_NO), 93, 17);
+    render(font_str(STR_RFID_CLEAR), 124, 17);
+    render(font_str(STR_RFID_DELETE_ALL), 101, 17);
+    render(font_str(STR_RFID_SELECT), 93, 17);
+    render(font_str(STR_RFID_CONFIRM), 104, 17);
+    render(font_str(STR_RFID_CANCEL), 101, 17);
+    render(font_str(STR_RFID_ALL), 330, 21);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -77,6 +88,7 @@ int main(int argc, char **argv)
     fclose(fp);
 
     font_file_load(&persian);
+    card_hints();
     assert(!strcmp(font_str(STR_COMMON_YES), "بله") && !strcmp(font_str(STR_COMMON_NO), "خیر"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_TAG), "تگ"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_WAIT_DELETE), "در حال حذف"));
@@ -102,6 +114,7 @@ int main(int argc, char **argv)
     }
     current = language_english;
     font_file_load(&english);
+    card_hints();
     assert(!strcmp(font_str(STR_COMMON_YES), "Yes") && !strcmp(font_str(STR_COMMON_NO), "No"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_TAG), "TAG:"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_WAIT_DELETE), "Deleting..."));

@@ -906,7 +906,7 @@ static void layout_home_id_set_init(void)
 
 static void home_id_read_status_display(void)
 {
-	// 状态和重试提示只刷新顶栏，避免擦到下方从 y=193 开始的 TABA 图标。
+	// 状态和重试提示只刷新顶栏，避免擦到下方的 TABA 图标。
 	position header = {{190, 15}, {282, 40}};
 	position status = {{190, 15}, {184, 40}};
 	text label;
