@@ -30,14 +30,20 @@ static struct
 
 static void OUT_font_display(void)
 {
-	position pos = {{40, 15}, {150, 40}};
+	bool persian = language_get() == language_persian;
+	position label_pos = {{24, 15}, {persian ? 116 : 70, 40}};
+	position num_pos = {{persian ? 142 : 96, 15}, {46, 40}};
+	char num_str[16];
 	text system_set;
-	char string[20] = {0};
-	text_init(&system_set, &pos, 26);
-	system_set.align = LEFT_TOP;
 
-	snprintf(string, sizeof(string), "%s   %d", (char *)font_str(STR_HOME_ID_OUT_ID), HomeIdSetClass.branch_number);
-	text_display(&system_set, string);
+	snprintf(num_str, sizeof(num_str), "%d", HomeIdSetClass.branch_number);
+	text_init(&system_set, &label_pos, 24);
+	system_set.align = LEFT_MIDDLE;
+	text_display(&system_set, font_str(STR_HOME_ID_OUT_ID));
+
+	text_init(&system_set, &num_pos, 24);
+	system_set.align = LEFT_MIDDLE;
+	text_display(&system_set, num_str);
 }
 
 /*********************************************************************************************************
@@ -105,14 +111,31 @@ static void home_id_set_m4_font_display(void)
 }
 
 static const position prompt_area = {{380, 15}, {92, 40}};
+static const position limit_popup_area = {{0, 151}, {480, 84}};
+static const position limit_text_area = {{16, 168}, {448, 50}};
+
+static void home_id_set_dialog_display(void);
+static void display_current_home_id_set_focus(void);
+static void home_id_set_icon_display(void);
 
 static void home_id_set_status_prompt_close(void)
 {
 	if (HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE)
 		return;
+	bool was_limit = HomeIdSetClass.set_status == HOME_ID_SET_STATUS_LIMIT;
 	HomeIdSetClass.set_status = HOME_ID_SET_STATUS_NONE;
 	home_id_set_status_show_count = 0;
-	gui_erase(&prompt_area, 0x00);
+	if (was_limit)
+	{
+		gui_erase(&limit_popup_area, 0x00);
+		home_id_set_dialog_display();
+		display_current_home_id_set_focus();
+		home_id_set_icon_display();
+	}
+	else
+	{
+		gui_erase(&prompt_area, 0x00);
+	}
 }
 
 static void home_id_set_prompt(SET_HOME_ID_STATUS result)
@@ -120,6 +143,17 @@ static void home_id_set_prompt(SET_HOME_ID_STATUS result)
 	text label;
 	HomeIdSetClass.set_status = result;
 	home_id_set_status_show_count = 0;
+	if (result == HOME_ID_SET_STATUS_LIMIT)
+	{
+		icon popup;
+		resource box_res = resource_get(ROM_R_IMG_CARD_MANEAGE_DIALOG_BOX_PNG);
+		icon_init(&popup, &limit_popup_area, &box_res);
+		icon_display(&popup);
+		text_init(&label, &limit_text_area, 20);
+		label.font_color = 0xFFFED606;
+		text_display(&label, font_str(STR_HOME_ID_SET_LIMIT));
+		return;
+	}
 	text_init(&label, &prompt_area, 20);
 	if (result != HOME_ID_SET_STATUS_SUCCESS)
 		label.font_color = 0xFFFED606;
@@ -628,6 +662,11 @@ static void home_id_navigate(bool previous)
 		home_id_reject_edit(room ? HOME_ID_SET_STATUS_EXISTED : HOME_ID_SET_STATUS_FAIL);
 		return;
 	}
+	if (room >= UNIT_NUMBER_LIMIT)
+	{
+		home_id_reject_edit(HOME_ID_SET_STATUS_LIMIT);
+		return;
+	}
 
 	pending_save.slot = slot;
 	pending_save.original = HomeIdSetClass.set_id[slot];
@@ -671,6 +710,11 @@ static void home_id_set_key_star_up(void)
 	if (HomeIdSetClass.layer == LAYER_DIALOG)
 	{
 		home_id_confirm_edit(false);
+		return;
+	}
+	if (HomeIdSetClass.set_status == HOME_ID_SET_STATUS_LIMIT)
+	{
+		home_id_set_status_prompt_close();
 		return;
 	}
 	home_id_set_status_prompt_close();

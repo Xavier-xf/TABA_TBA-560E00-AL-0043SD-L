@@ -14,12 +14,13 @@ static dictionary *data_ptr = NULL; // iniparser字典指针，用于解析INI�
 static int default_int_data[CONFIGURE_MAX] = {0, 2, 0, 0, 249}; // 默认整型配置数据（索引对应sys_conf枚举）
 static int int_data[CONFIGURE_MAX] = {0, 2, 0, 0, 249};         // 当前生效的整型配置数据（如单元号、参数等）
 
-static char *password_string_data[2][32] = {{0}, {0}};             // 字符串配置数据（主要存储解锁密码等）
+static char password_string_data[2][32] = {{0}, {0}};              // 字符串配置数据（主要存储解锁密码等）
 static char default_string_data[2][32] = {
-    // 默认字符串配置（初始密码）
-    {"1 2 3 4 5 6"},
+    // 新设备的开锁密码尚未设置，设置密码保留原出厂口令。
+    {""},
     {"1 2 3 4 5 6"},
 };
+static int unlock_password_configured = 0;
 
 STR_UserData UserData = {
     // 用户数据结构体实例（存储单元号等核心用户数据）
@@ -116,13 +117,14 @@ int set_int_conf(enum sys_conf index, int value)
     char index_key[24];
     sprintf(index_key, "configure:index%d", index);
     data_ptr = iniparser_load(USER_CONF_FILE_PATH);
-    if (iniparser_set(data_ptr, index_key, tmp_buff) == 0)
+    if (data_ptr != NULL && iniparser_set(data_ptr, index_key, tmp_buff) == 0)
     {
         FILE *fp = fopen(USER_CONF_FILE_PATH, "w");
         iniparser_dump_ini(data_ptr, fp);
         fclose(fp);
     }
-    iniparser_freedict(data_ptr);
+    if (data_ptr != NULL)
+        iniparser_freedict(data_ptr);
     data_ptr = NULL;
     return 0;
 }
@@ -141,7 +143,12 @@ char *get_string_conf(enum sys_conf index)
         LOG_RED("error configure index:%d not string.\n\r", index);
         return NULL;
     }
-    return (char *)password_string_data[index - UNLOCK_PASSWORD];
+    return password_string_data[index - UNLOCK_PASSWORD];
+}
+
+int unlock_password_is_set(void)
+{
+    return unlock_password_configured;
 }
 
 /*********************************************************************************************************
@@ -163,18 +170,41 @@ int set_string_conf(enum sys_conf index, char *value)
     }
     int str_array_index = (int)(index - UNLOCK_PASSWORD);
 
-    sprintf((char *)password_string_data[str_array_index], "%s", value);
+    snprintf(password_string_data[str_array_index], sizeof(password_string_data[str_array_index]), "%s", value);
+    if (index == UNLOCK_PASSWORD)
+        unlock_password_configured = value[0] != '\0';
 
     char index_key[32];
     sprintf(index_key, "configure:index_s%d", str_array_index);
     data_ptr = iniparser_load(USER_CONF_FILE_PATH);
-    if (iniparser_set(data_ptr, index_key, value) == 0)
+    if (data_ptr != NULL)
     {
-        FILE *fp = fopen(USER_CONF_FILE_PATH, "w");
-        iniparser_dump_ini(data_ptr, fp);
-        fclose(fp);
+        bool ok = true;
+        if (index == UNLOCK_PASSWORD && !unlock_password_configured)
+        {
+            iniparser_unset(data_ptr, index_key);
+        }
+        else
+        {
+            ok = (iniparser_set(data_ptr, index_key, value) == 0);
+        }
+        if (ok)
+        {
+            if (index == UNLOCK_PASSWORD)
+            {
+                iniparser_set(data_ptr, "configure:unlock_password_set",
+                              unlock_password_configured ? "1" : "0");
+            }
+            FILE *fp = fopen(USER_CONF_FILE_PATH, "w");
+            if (fp != NULL)
+            {
+                iniparser_dump_ini(data_ptr, fp);
+                fclose(fp);
+            }
+        }
     }
-    iniparser_freedict(data_ptr);
+    if (data_ptr != NULL)
+        iniparser_freedict(data_ptr);
     data_ptr = NULL;
     return 0;
 }
@@ -207,7 +237,7 @@ static void create_user_configure_file(void)
     }
     else
     {
-        fprintf(fp, "[configure]\n\r");
+        fprintf(fp, "[configure]\n");
         fclose(fp);
     }
 }
@@ -257,7 +287,7 @@ void user_configure_init(void)
     for (int i = 0; i < UNLOCK_PASSWORD; ++i)
     {
         sprintf(index_key, "configure:index%d", i);
-        tmp_int_conf = iniparser_getint(data_ptr, index_key, -1);
+        tmp_int_conf = data_ptr != NULL ? iniparser_getint(data_ptr, index_key, -1) : -1;
         if (tmp_int_conf >= 0)
         {
             int_data[i] = tmp_int_conf;
@@ -272,17 +302,60 @@ void user_configure_init(void)
     for (int i = 0; i < (CONFIGURE_MAX - UNLOCK_PASSWORD); ++i)
     {
         sprintf(index_key, "configure:index_s%d", i);
-        tmp_str_conf = iniparser_getstring(data_ptr, index_key, NULL);
+        tmp_str_conf = data_ptr != NULL ? iniparser_getstring(data_ptr, index_key, NULL) : NULL;
         if (tmp_str_conf != NULL)
         {
-            sprintf((char *)password_string_data[i], "%s", tmp_str_conf);
+            snprintf(password_string_data[i], sizeof(password_string_data[i]), "%s", tmp_str_conf);
         }
         else
         {
-            sprintf((char *)password_string_data[i], "%s", default_string_data[i]);
+            snprintf(password_string_data[i], sizeof(password_string_data[i]), "%s", default_string_data[i]);
         }
     }
-    iniparser_freedict(data_ptr);
+
+    int stored_unlock_state = data_ptr != NULL ? iniparser_getint(data_ptr, "configure:unlock_password_set", -1) : -1;
+    if (stored_unlock_state >= 0)
+    {
+        unlock_password_configured = (stored_unlock_state != 0) && (password_string_data[0][0] != '\0');
+        if (!unlock_password_configured)
+        {
+            password_string_data[0][0] = '\0';
+            if (stored_unlock_state != 0 && data_ptr != NULL)
+            {
+                iniparser_unset(data_ptr, "configure:index_s0");
+                iniparser_set(data_ptr, "configure:unlock_password_set", "0");
+                FILE *fp = fopen(USER_CONF_FILE_PATH, "w");
+                if (fp != NULL)
+                {
+                    iniparser_dump_ini(data_ptr, fp);
+                    fclose(fp);
+                }
+            }
+        }
+    }
+    else
+    {
+        char *unlock_password = password_string_data[0];
+        unlock_password_configured = unlock_password[0] != '\0' &&
+                                     strcmp(unlock_password, "1 2 3 4 5 6") != 0;
+        if (!unlock_password_configured)
+            password_string_data[0][0] = '\0';
+        if (data_ptr != NULL)
+        {
+            if (!unlock_password_configured)
+                iniparser_unset(data_ptr, "configure:index_s0");
+            iniparser_set(data_ptr, "configure:unlock_password_set",
+                          unlock_password_configured ? "1" : "0");
+            FILE *fp = fopen(USER_CONF_FILE_PATH, "w");
+            if (fp != NULL)
+            {
+                iniparser_dump_ini(data_ptr, fp);
+                fclose(fp);
+            }
+        }
+    }
+    if (data_ptr != NULL)
+        iniparser_freedict(data_ptr);
     data_ptr = NULL;
 }
 
@@ -305,4 +378,6 @@ void restore_factory_settings(void)
     system("rm -rf " USER_CONF_FILE_PATH);
     system("cp " FACTORY_CONF_FILE_PATH " " USER_CONF_FILE_PATH);
     user_configure_init();
+    set_string_conf(UNLOCK_PASSWORD, "");
+    set_string_conf(SET_PASSWORD, default_string_data[1]);
 }

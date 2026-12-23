@@ -175,12 +175,10 @@ static void standby_key9_up(void)
 
 static void standby_key_up_up(void)
 {
-	os_layout_goto(&layout_dial);
 }
 
 static void standby_key_down_up(void)
 {
-	os_layout_goto(&layout_dial);
 }
 
 static void standby_key_star_down(void)
@@ -206,13 +204,14 @@ static void standby_key_check(KEY_INDEX key, KEY_STATE state)
 	if (ak_diff_ms_time(&now, &standby_key_press_start_time) >= PASSWORD_HOLD_MS)
 	{
 		standby_held_key = KEY_INDEX_NONE;
+		if (key == KEY_INDEX_STAR && !unlock_password_is_set())
+			return;
 		PasswordClass.trigger_mode = key == KEY_INDEX_STAR ? INPUT_UNLOCK : INPUT_SETTING;
 		os_layout_goto(&layout_password);
 	}
 	else if (state == KEY_STATE_UP)
 	{
 		standby_held_key = KEY_INDEX_NONE;
-		os_layout_goto(&layout_dial);
 	}
 }
 

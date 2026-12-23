@@ -8,20 +8,66 @@
 
 #define PASSWORD_DIGITS 6
 
-static char password_error_count = 0;
+typedef struct
+{
+	unsigned int error_count;
+	unsigned long long delay_start_time;
+	bool in_delay_mode;
+	int displayed_seconds;
+} PASSWORD_LOCKOUT;
+
+static PASSWORD_LOCKOUT password_lockouts[2] = {{0, 0, false, -1}, {0, 0, false, -1}};
 static char show_password_status_count = 0;
-static unsigned long long error_delay_start_time = 0;
-static bool in_delay_mode = false;
 
 static int password_record_error(void);
 
 /* 提示、掩码、状态行分区，所有局部擦除均在底栏上方。 */
 static const position password_status_pos = {{16, 155}, {448, 34}};
-static int displayed_seconds = -1;
 
 static bool password_is_edit(void)
 {
-	return PasswordClass.trigger_mode != INPUT_UNLOCK && PasswordClass.trigger_mode != INPUT_SETTING;
+	return PasswordClass.trigger_mode != INPUT_UNLOCK &&
+	       PasswordClass.trigger_mode != INPUT_SETTING;
+}
+
+static int password_domain_index(void)
+{
+	switch (PasswordClass.trigger_mode)
+	{
+	case INPUT_SETTING:
+	case INPUT_OLD_SETTING:
+	case INPUT_NEW_SETTING:
+	case INPUT_NEW_SETTING_AGAIN:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+static bool password_checks_existing_credential(void)
+{
+	return PasswordClass.trigger_mode == INPUT_UNLOCK ||
+	       PasswordClass.trigger_mode == INPUT_OLD_UNLOCK ||
+	       PasswordClass.trigger_mode == INPUT_SETTING ||
+	       PasswordClass.trigger_mode == INPUT_OLD_SETTING;
+}
+
+static PASSWORD_LOCKOUT *password_current_lockout(void)
+{
+	return &password_lockouts[password_domain_index()];
+}
+
+static bool password_delay_active(void)
+{
+	return password_checks_existing_credential() && password_current_lockout()->in_delay_mode;
+}
+
+static void password_reset_current_lockout(void)
+{
+	PASSWORD_LOCKOUT *lockout = password_current_lockout();
+	lockout->error_count = 0;
+	lockout->in_delay_mode = false;
+	lockout->displayed_seconds = -1;
 }
 
 static int password_row_y(int row)
@@ -37,11 +83,15 @@ static void password_icon_display(void)
 static void password_font_display(void)
 {
 	bool edit = password_is_edit();
-	bool again = PasswordClass.trigger_mode == INPUT_NEW_UNLOCK_AGAIN ||
+	bool first_setup = PasswordClass.trigger_mode == INPUT_FIRST_UNLOCK ||
+					   PasswordClass.trigger_mode == INPUT_FIRST_UNLOCK_AGAIN;
+	bool again = first_setup ||
+				 PasswordClass.trigger_mode == INPUT_NEW_UNLOCK_AGAIN ||
 				 PasswordClass.trigger_mode == INPUT_NEW_SETTING_AGAIN;
 	for (int row = 0; row < (edit ? 2 : 1); ++row)
 	{
-		STRING_ID id = edit ? STR_PASSWORD_INPUT_OLD_PASSWORD : STR_PASSWORD_INPUT_PASSWORD;
+		STRING_ID id = !edit ? STR_PASSWORD_INPUT_PASSWORD :
+		               (first_setup ? STR_PASSWORD_INPUT_NEW_PASSWORD : STR_PASSWORD_INPUT_OLD_PASSWORD);
 		if (row == ENUM_PASSWORD_DIALOG_BOX2)
 			id = again ? STR_PASSWORD_INPUT_NEW_PASSWORD_AGAIN : STR_PASSWORD_INPUT_NEW_PASSWORD;
 		char prompt[96];
@@ -132,13 +182,21 @@ static void layout_password_init(void)
  *********************************************************************************************************/
 static void layout_password_enter(void)
 {
+	if ((PasswordClass.trigger_mode == INPUT_OLD_UNLOCK ||
+	     PasswordClass.trigger_mode == INPUT_NEW_UNLOCK ||
+	     PasswordClass.trigger_mode == INPUT_NEW_UNLOCK_AGAIN) &&
+	    !unlock_password_is_set())
+	{
+		PasswordClass.trigger_mode = INPUT_FIRST_UNLOCK;
+	}
+	PasswordClass.cur_focus = ENUM_PASSWORD_DIALOG_BOX1;
 #if KEY_DIAG
 	key_diag_password_enter(PasswordClass.trigger_mode == INPUT_UNLOCK ? "UNLOCK" :
 	                        PasswordClass.trigger_mode == INPUT_SETTING ? "SETTING" : "EDIT");
 #endif
 	LOG_WHITE(">>> enter layout password \n\r");
 
-	displayed_seconds = -1;
+	password_current_lockout()->displayed_seconds = -1;
 	KD_STAGE(KD_ICON, PasswordClass.widget_show.icon());
 	KD_STAGE(KD_FONT, PasswordClass.widget_show.font());
 	KD_STAGE(KD_WIDGET, PasswordClass.widget_show.dialog_box());
@@ -171,7 +229,8 @@ static void layout_password_quit(void)
 	LOG_WHITE(">>> quit layout password \n\r");
 	/* The first display tick normally counts a wrong attempt. Leaving before
 	 * that tick must neither erase the attempt nor replay it on the next visit. */
-	if (!show_password_status_count && !in_delay_mode &&
+	if (!show_password_status_count && !password_delay_active() &&
+		password_checks_existing_credential() &&
 		(PasswordClass.password_status == PASSWORD_ERROR || PasswordClass.password_status == PASSWORD_OLD_ERROR))
 		password_record_error();
 	PasswordClass.password_status = PASSWORD_STATUS_NONE;
@@ -194,9 +253,10 @@ static void password_begin_new(PASSWORD_TRIGGER_MODE mode)
 
 static void display_delay_message(int delay_seconds)
 {
-	if (displayed_seconds == delay_seconds)
+	PASSWORD_LOCKOUT *lockout = password_current_lockout();
+	if (lockout->displayed_seconds == delay_seconds)
 		return;
-	displayed_seconds = delay_seconds;
+	lockout->displayed_seconds = delay_seconds;
 	char delay_str[96];
 	snprintf(delay_str, sizeof(delay_str), font_str(STR_PASSWORD_WAIT_SECONDS), delay_seconds);
 	password_status_display(delay_str);
@@ -216,11 +276,16 @@ static unsigned long get_system_time(void)
 
 static int password_record_error(void)
 {
-	if (++password_error_count < 3)
+	if (!password_checks_existing_credential())
 		return 0;
-	in_delay_mode = true;
-	error_delay_start_time = get_system_time();
-	int delay_seconds = 30 * (password_error_count - 2);
+	PASSWORD_LOCKOUT *lockout = password_current_lockout();
+	if (lockout->in_delay_mode)
+		return 0;
+	if (++lockout->error_count < 3)
+		return 0;
+	lockout->in_delay_mode = true;
+	lockout->delay_start_time = get_system_time();
+	int delay_seconds = 30 * (lockout->error_count - 2);
 	LOG_WHITE("Too many password errors, delay %d seconds\n", delay_seconds);
 	return delay_seconds;
 }
@@ -234,18 +299,19 @@ static int password_record_error(void)
  *********************************************************************************************************/
 static void update_delay_countdown(void)
 {
-	if (!in_delay_mode)
+	if (!password_delay_active())
 		return;
 
+	PASSWORD_LOCKOUT *lockout = password_current_lockout();
 	unsigned long current_time = get_system_time();
-	unsigned long delay_time = 30 * 1000 * (password_error_count - 2);
-	unsigned long elapsed_time = current_time - error_delay_start_time;
+	unsigned long delay_time = 30 * 1000 * (lockout->error_count - 2);
+	unsigned long elapsed_time = current_time - lockout->delay_start_time;
 
 	if (elapsed_time >= delay_time)
 	{
 		// 延迟结束
-		in_delay_mode = false;
-		displayed_seconds = -1;
+		lockout->in_delay_mode = false;
+		lockout->displayed_seconds = -1;
 		gui_erase(&password_status_pos, 0);
 		LOG_WHITE("Password delay period ended, can retry now\n");
 		return;
@@ -267,10 +333,10 @@ static void update_delay_countdown(void)
 static void password_error_status_font_display(void)
 {
 	// 在延迟模式下，持续更新倒计时
-	if (in_delay_mode)
+	if (password_delay_active())
 	{
 		update_delay_countdown();
-		if (in_delay_mode)
+		if (password_delay_active())
 		{
 			return;
 		}
@@ -290,8 +356,7 @@ static void password_error_status_font_display(void)
 			}
 			else if (PasswordClass.password_status == PASSWORD_SUCCESS)
 			{
-				password_error_count = 0;
-				in_delay_mode = false;
+				password_reset_current_lockout();
 				LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			}
 			else if (PasswordClass.password_status == PASSWORD_WELLCOME)
@@ -315,8 +380,7 @@ static void password_error_status_font_display(void)
 			case INPUT_NEW_UNLOCK:
 				if (PasswordClass.password_status == PASSWORD_SUCCESS)
 				{
-					password_error_count = 0;
-					in_delay_mode = false;
+					password_reset_current_lockout();
 					LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 					os_layout_goto(&layout_settings);
 				}
@@ -324,9 +388,16 @@ static void password_error_status_font_display(void)
 			case INPUT_NEW_SETTING:
 				if (PasswordClass.password_status == PASSWORD_SUCCESS)
 				{
-					password_error_count = 0;
-					in_delay_mode = false;
+					password_reset_current_lockout();
 					LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
+					os_layout_goto(&layout_settings);
+				}
+				break;
+			case INPUT_FIRST_UNLOCK:
+			case INPUT_FIRST_UNLOCK_AGAIN:
+				if (PasswordClass.password_status == PASSWORD_SUCCESS)
+				{
+					password_reset_current_lockout();
 					os_layout_goto(&layout_settings);
 				}
 				break;
@@ -358,7 +429,7 @@ static void layout_password_timer(void)
  *********************************************************************************************************/
 static bool check_password(void)
 {
-	if (in_delay_mode)
+	if (password_delay_active())
 	{
 		LOG_WHITE("In password delay mode, verification disabled\n");
 		return false;
@@ -376,13 +447,13 @@ static bool check_password(void)
 	case INPUT_NEW_UNLOCK:
 	case INPUT_NEW_SETTING:
 		return PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index == PASSWORD_DIGITS;
+	case INPUT_FIRST_UNLOCK:
+		return PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index == PASSWORD_DIGITS;
+	case INPUT_FIRST_UNLOCK_AGAIN:
 	case INPUT_NEW_UNLOCK_AGAIN:
 	case INPUT_NEW_SETTING_AGAIN:
-		if (strcmp(PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1, PasswordClass.new_password) == 0)
-			return true;
-		else
-			return false;
-		break;
+		return PasswordClass.dialog_box[PasswordClass.cur_focus]->cursor.index == PASSWORD_DIGITS &&
+		       strcmp(PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1, PasswordClass.new_password) == 0;
 	case INPUT_SETTING:
 	case INPUT_OLD_SETTING:
 		if (strcmp(PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1, get_string_conf(SET_PASSWORD)) == 0)
@@ -405,7 +476,7 @@ static bool check_password(void)
  *********************************************************************************************************/
 static void password_input_add_number(const char *string)
 {
-	if (in_delay_mode)
+	if (password_delay_active())
 	{
 		LOG_WHITE("In password delay mode, input disabled\n");
 		return;
@@ -434,7 +505,7 @@ static void password_input_add_number(const char *string)
 			}
 			else
 			{
-				password_error_count = 0;
+				password_reset_current_lockout();
 				if (password_open_door_pulse())
 				{
 					PasswordClass.password_status = PASSWORD_WELLCOME;
@@ -652,6 +723,11 @@ static void password_key_ring_up(void)
 {
 	if (PasswordClass.password_status == PASSWORD_SUCCESS || PasswordClass.password_status == PASSWORD_WELLCOME)
 		return;
+	if (password_delay_active())
+	{
+		update_delay_countdown();
+		return;
+	}
 	switch (PasswordClass.trigger_mode)
 	{
 	case INPUT_UNLOCK:
@@ -661,16 +737,14 @@ static void password_key_ring_up(void)
 		}
 		else
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 		}
 		break;
 	case INPUT_SETTING:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			os_layout_goto(&layout_settings);
 		}
@@ -682,8 +756,7 @@ static void password_key_ring_up(void)
 	case INPUT_OLD_UNLOCK:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			password_begin_new(INPUT_NEW_UNLOCK);
 		}
@@ -695,8 +768,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_UNLOCK:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			memset(PasswordClass.new_password, 0, 15);
 			strcpy(PasswordClass.new_password, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
@@ -713,8 +785,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_UNLOCK_AGAIN:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			set_string_conf(UNLOCK_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
 			PasswordClass.password_status = PASSWORD_SUCCESS;
@@ -727,8 +798,7 @@ static void password_key_ring_up(void)
 	case INPUT_OLD_SETTING:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			password_begin_new(INPUT_NEW_SETTING);
 		}
@@ -740,8 +810,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_SETTING:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			memset(PasswordClass.new_password, 0, 15);
 			strcpy(PasswordClass.new_password, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
@@ -757,14 +826,47 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_SETTING_AGAIN:
 		if (check_password() == true)
 		{
-			password_error_count = 0;
-			in_delay_mode = false;
+			password_reset_current_lockout();
 			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
 			set_string_conf(SET_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
 			PasswordClass.password_status = PASSWORD_SUCCESS;
 		}
 		else
 		{
+			PasswordClass.password_status = PASSWORD_ERROR;
+		}
+		break;
+	case INPUT_FIRST_UNLOCK:
+		if (check_password() == true)
+		{
+			memset(PasswordClass.new_password, 0, 15);
+			strcpy(PasswordClass.new_password, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
+			password_begin_new(INPUT_FIRST_UNLOCK_AGAIN);
+		}
+		else
+		{
+			PasswordClass.password_status = PASSWORD_ERROR;
+		}
+		break;
+	case INPUT_FIRST_UNLOCK_AGAIN:
+		if (check_password() == true)
+		{
+			password_reset_current_lockout();
+			LOG_WHITE("=== FIRST UNLOCK PASSWORD SET SUCCESS ===\n");
+			set_string_conf(UNLOCK_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
+			password_dialog_number_init();
+			PasswordClass.password_status = PASSWORD_SUCCESS;
+		}
+		else
+		{
+			memset(PasswordClass.new_password, 0, 15);
+			password_dialog_number_init();
+			password_empty_row(ENUM_PASSWORD_DIALOG_BOX2);
+			password_arrow(PasswordClass.cur_focus, false);
+			PasswordClass.trigger_mode = INPUT_FIRST_UNLOCK;
+			PasswordClass.cur_focus = ENUM_PASSWORD_DIALOG_BOX1;
+			password_font_display();
+			password_arrow(PasswordClass.cur_focus, true);
 			PasswordClass.password_status = PASSWORD_ERROR;
 		}
 		break;

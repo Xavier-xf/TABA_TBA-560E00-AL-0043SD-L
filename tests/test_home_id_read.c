@@ -17,7 +17,8 @@ static int written_channel, written_room, logo_visible;
 static int count, saves, exits, reads, writes, beats;
 static unsigned char rx[16], channel, address;
 static int remaining, expected_address, guard_number;
-static char status[64], retry[64], title[64], prompt[64];
+static char status[64], retry[64], title_label[64], title_num[16], prompt[64], limit_msg[96];
+static int title_label_right, title_num_x, title_num_right;
 static bool testing_monitor, camera, led, amp, mic;
 static int monitor_queries;
 static position status_area, retry_area;
@@ -94,16 +95,17 @@ static void type_digits(const char *s)
 
 static void enter(int number)
 {
-    char digits[8], expected[64];
+    char digits[8];
     assert(page == &layout_OutPUT);
     snprintf(digits, sizeof(digits), "%d", number);
     type_digits(digits);
     expected_address = number - 1;
-    *title = 0;
+    *title_label = *title_num = 0;
     keys[KEY_INDEX_POUND]();
     assert(page == &layout_home_id_set);
-    snprintf(expected, sizeof(expected), "%s   %d", (char *)font_str(STR_HOME_ID_OUT_ID), number);
-    assert(!strcmp(title, expected));
+    assert(!strcmp(title_label, font_str(STR_HOME_ID_OUT_ID)));
+    assert(!strcmp(title_num, digits));
+    assert(title_num_x >= title_label_right && title_num_right < 190);
     assert(!strcmp(status, font_str(STR_BRANCH_READING)) && !*retry);
 }
 
@@ -239,6 +241,21 @@ static void test_room_save(void)
     keys[KEY_INDEX_UP]();
     check_slot(0, 9);
     assert(!writes && HomeIdSetClass.cur_focus == 0);
+    /* Room numbers > 3099 must show the limit popup, reject writes, and restore the slot. */
+    assert(Intercom.set_id(HOME_ID1, 3100) == HOME_WRITE_REJECTED);
+    assert(Intercom.set_id(HOME_ID1, 9999) == HOME_WRITE_REJECTED);
+    type_digits("3100");
+    keys[KEY_INDEX_POUND]();
+    assert(!writes && HomeIdSetClass.cur_focus == 0 && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_LIMIT);
+    assert(!strcmp(limit_msg, font_str(STR_HOME_ID_SET_LIMIT)));
+    check_slot(0, 9);
+    keys[KEY_INDEX_STAR](); /* X dismisses the limit popup without leaving the page */
+    assert(page == &layout_home_id_set && logo_visible && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
+    type_digits("9999");
+    keys[KEY_INDEX_DOWN]();
+    assert(!writes && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_LIMIT);
+    for (int i = 0; i < 30; ++i) tick(31);
+    assert(logo_visible && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
     type_digits("009"); /* unchanged */
     keys[KEY_INDEX_UP]();
     check_slot(0, 9);
@@ -571,9 +588,20 @@ void os_layout_goto(const layout *p)
 }
 bool text_display(text *t, const char *s)
 {
-    if (t->pos.point.x == 40 && t->pos.point.y == 15) snprintf(title, sizeof(title), "%s", s);
+    if (page == &layout_OutPUT) assert(strcmp(s, font_str(STR_HOME_ID_UNIT_SET)) != 0);
+    if (page == &layout_home_id_set && t->pos.point.y == 15 && t->pos.point.x == 24) {
+        snprintf(title_label, sizeof(title_label), "%s", s);
+        title_label_right = t->pos.point.x + t->pos.vector.width;
+    } else if (page == &layout_home_id_set && t->pos.point.y == 15 && t->pos.point.x < 190) {
+        snprintf(title_num, sizeof(title_num), "%s", s);
+        title_num_x = t->pos.point.x;
+        title_num_right = t->pos.point.x + t->pos.vector.width;
+    }
     if (page != &layout_home_id_set) return true;
-    if (t->pos.point.x == 380 && t->pos.point.y == 15) {
+    if (t->pos.point.x == 16 && t->pos.point.y == 168) {
+        assert(t->pos.vector.width == 448 && t->font_color == 0xFFFED606);
+        snprintf(limit_msg, sizeof(limit_msg), "%s", s);
+    } else if (t->pos.point.x == 380 && t->pos.point.y == 15) {
         assert(t->pos.point.x >= status_area.point.x + status_area.vector.width);
         assert(t->pos.vector.width == 92 && t->pos.vector.height == 40);
         if (!strcmp(s, font_str(STR_HOME_ID_SET_BUSY))) assert(t->font_color == 0xFFFED606);

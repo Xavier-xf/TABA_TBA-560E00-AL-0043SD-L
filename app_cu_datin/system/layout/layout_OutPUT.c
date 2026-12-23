@@ -21,26 +21,16 @@ static void output_icon_display(void)
 }
 static void OUT_font_display(void)
 {
-    position pos = {{40, 30}, {80, 40}};
+    position pos = {{36, 30}, {124, 40}};
     text system_set;
 
     text_init(&system_set, &pos, 26);
     system_set.align = LEFT_TOP;
     text_display(&system_set, font_str(STR_HOME_ID_OUT_ID));
 }
-static void UNIT_font_display(void)
-{
-    position pos = {{40, 80}, {80, 40}};
-    text system_set;
-
-    text_init(&system_set, &pos, 26);
-    system_set.align = LEFT_TOP;
-    text_display(&system_set, font_str(STR_HOME_ID_UNIT_SET));
-}
-
 static void Guard_font_display(void)
 {
-    position pos = {{40, 80}, {80, 40}};
+    position pos = {{36, 80}, {124, 40}};
     text system_set;
 
     text_init(&system_set, &pos, 26);
@@ -75,7 +65,6 @@ static void Error_font_clear(int y)
 static void output_font_display(void)
 {
     OUT_font_display();
-    UNIT_font_display();
 }
 static void input_out_dialog_box_init(void)
 {
@@ -84,10 +73,10 @@ static void input_out_dialog_box_init(void)
     STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, 2};
     static char string[20];
 
-    position box_pos = {{120, 30}, {100, 40}};
+    position box_pos = {{166, 30}, {100, 40}};
     icon_init(&box, &box_pos, NULL);
     box.res.id = 0;
-    position pos = {{120, 30}, {100, 40}};
+    position pos = {{166, 30}, {100, 40}};
     text_init(&font.text1, &pos, 26);
     font.string1 = string;
     font.text1.align = LEFT_TOP;
@@ -104,10 +93,10 @@ static void input_out_dialog_box2_init(void)
     STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, 3};
     static char string[20];
 
-    position box_pos = {{120, 80}, {100, 40}};
+    position box_pos = {{166, 80}, {100, 40}};
     icon_init(&box, &box_pos, NULL);
     box.res.id = 0;
-    position pos = {{120, 80}, {100, 40}};
+    position pos = {{166, 80}, {100, 40}};
     text_init(&font.text1, &pos, 26);
     font.string1 = string;
     font.text1.align = LEFT_TOP;

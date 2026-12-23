@@ -219,24 +219,16 @@ void taba_btn_display(void)
 
     icon_display(&star);
 
-    position taba_text_pos = {{120, 219}, {112, 44}};
-    position electronics_text_pos = {{210, 226}, {150, 30}};
+    char brand[64];
+    snprintf(brand, sizeof(brand), "%s %s",
+             (const char *)font_str(STR_LOGO_TABA),
+             (const char *)font_str(STR_LOGO_ELECTRONICS));
 
-    if (language_get() == language_persian)
-    {
-        taba_text_pos = (position){{236, 219}, {86, 44}};
-        electronics_text_pos = (position){{146, 226}, {126, 30}};
-    }
-
-    text taba_text;
-    text_init(&taba_text, &taba_text_pos, 36);
-    taba_text.font_color = 0xFFFFC800;
-    text_display(&taba_text, font_str(STR_LOGO_TABA));
-
-    text electronics_text;
-    text_init(&electronics_text, &electronics_text_pos, 20);
-    electronics_text.font_color = 0xFFFFC800;
-    text_display(&electronics_text, font_str(STR_LOGO_ELECTRONICS));
+    position brand_pos = {{0, 222}, {480, 34}};
+    text brand_text;
+    text_init(&brand_text, &brand_pos, 24);
+    brand_text.font_color = 0xFFFFC800;
+    text_display(&brand_text, brand);
 }
 
 extern void font_file_load(const resource *resource);

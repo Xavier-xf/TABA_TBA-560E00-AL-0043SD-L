@@ -29,6 +29,7 @@ extern int get_int_conf(enum sys_conf index);
 extern int set_int_conf(enum sys_conf index, int value);
 extern char *get_string_conf(enum sys_conf index);
 extern int set_string_conf(enum sys_conf index, char *value);
+extern int unlock_password_is_set(void);
 extern void user_configure_init(void);
 extern void restore_factory_settings(void);
 

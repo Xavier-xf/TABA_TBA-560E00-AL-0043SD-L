@@ -33,30 +33,6 @@ static void calling_icon_display(void)
 	text_display(&label, font_str(STR_CALLING_BACK));
 }
 
-/*************************************************************************
- * @brief  字符串逆序
- * @date   2022-11-02 15:38
- **************************************************************************/
-/*********************************************************************************************************
- * 函 数 名 : reverse
- * 功能说明 : 将字符串进行逆序处理
- * 形    参 : left：字符串起始指针；right：字符串结束指针
- * 返 回 值 : 无
- * 备    注 : 用于波斯语数字显示的逆序处理，通过交换首尾字符实现逆序
- *********************************************************************************************************/
-static void reverse(char *left, char *right)
-{
-	while (left < right)
-	{
-		char tmp = 0;
-		tmp = *left;
-		*left = *right;
-		*right = tmp;
-		left++;
-		right--;
-	}
-}
-
 static void calling_text_area_clear(void)
 {
 	position pos = {{90, 82}, {340, 60}};
@@ -68,7 +44,7 @@ static void calling_text_area_clear(void)
  * 功能说明 : 显示呼叫用户的文字提示信息，适配英语和波斯语布局
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 英语直接显示单元号，波斯语需将数字字符串逆序后显示，附带省略号排版适配
+ * 备    注 : 英语和波斯语均直接格式化单元号，波斯语数字顺序由阿拉伯/波斯排版器统一保持正序
  *********************************************************************************************************/
 static void calling_ring_font_display(void)
 {
@@ -88,16 +64,12 @@ static void calling_ring_font_display(void)
 	}
 	else
 	{ /* 波斯语 */
-		char arr[8] = {0};
-		snprintf(arr, sizeof(arr), "%u", number);
-		reverse(arr, arr + strlen(arr) - 1);
-
 		position pos = {{110, 86}, {310, 50}};
 		text input_unit;
 		char string[48];
 		calling_text_area_clear();
 		text_init(&input_unit, &pos, 36);
-		snprintf(string, sizeof(string), "%s %s", (char *)font_str(STR_CALLING_USER), arr);
+		snprintf(string, sizeof(string), "%s %u", (char *)font_str(STR_CALLING_USER), number);
 
 		text_display(&input_unit, string);
 	}

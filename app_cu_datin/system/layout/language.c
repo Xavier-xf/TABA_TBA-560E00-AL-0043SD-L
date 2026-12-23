@@ -18,13 +18,13 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Calling Guard ...", "در حال تماس با نگهبان ..."},
 		{"Unavailable", "در دسترس نیست"},
 		// layout password font
-		{"Please Enter a %d-Digit Password:", "لطفا رمز عبور وارد شود  ×%d"},
-		{"Enter Old %d-Digit Password:", "رمز قدیم وارد شود  ×%d"},
-		{"Enter New %d-Digit Password:", "رمز جدید وارد شود  ×%d"},
-		{"Re-enter New %d-Digit Password:", "رمز جدید دوباره وارد شود  ×%d"},
+		{"Please Enter a %d-Digit Password:", "لطفا رمز عبور را وارد کنید  %d رقم"},
+		{"Enter Old %d-Digit Password:", "رمز قدیم را وارد کنید  %d رقم"},
+		{"Enter New %d-Digit Password:", "رمز جدید را وارد کنید  %d رقم"},
+		{"Re-enter New %d-Digit Password:", "رمز جدید را دوباره وارد کنید  %d رقم"},
 		{"Old password Error", "رمز قدیم اشتباه است"},
 		{"Success", "موفق"},
-		{"Welcome", "خوش آمدی"},
+		{"Welcome", "خوش آمدید"},
 		{"Password Error", "رمز اشتباه است"},
 		{"Please wait %d seconds", "لطفا %d ثانیه صبر کنید"},
 		// layout settings font
@@ -32,12 +32,12 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Unlock Password", "تنظیمات رمز درب بازکن"},
 		{"Setting Password", "تنظیمات رمز ورودی"},
 		{"OutPut", "خروجی / دیکودر"},
-		{"RFID", "کارت دسترسی"},
+		{"RFID", "تعریف کارت"},
 		// layout system set font
 		{"Time and Date", "ساعت و تاریخ"},
 		{"Language", "زبان"},
 		{"Volume setting", "تنظیمات صدا"},
-		{"English", "انگلیسی"},
+		{"English", "فارسی"},
 		{"Reset Factory", "بازگشت به تنظیمات کارخانه"},
 		// layout time set font
 		{"Year", "سال"},
@@ -46,7 +46,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Hour", "ساعت"},
 		{"Minute", "دقیقه"},
 		// layout home id set font
-		{"OUT:", "خروج"},
+		{"OUT:", "شماره دیکودر"},
 		{"UNIT:", "واحد"},
 		{"Guard:", "نگهبان"},
 		{"SAVE", "ذخیره"},
@@ -63,15 +63,15 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		// Shared confirmation and RFID
 		{"Yes", "بله"},
 		{"No", "خیر"},
-		{"TAG:", "تگ"},
+		{"TAG:", "تگ / کارت"},
 		{"Deleting...", "در حال حذف"},
 		// bottom logo font
 		{"TABA", "تابا"},
 		{"Electronics", "الکترونیک"},
 		// Output / M1-M4
 		{"Reading...", "در حال خواندن"},
-		{"Online", "آنلاین"},
-		{"Offline", "آفلاین"},
+		{"Online", "فعال"},
+		{"Offline", "غیر فعال"},
 		{"Read Error", "خطای خواندن"},
 		{"OK: Retry", "تلاش مجدد با OK"},
 		{"Busy", "مشغول"},
@@ -80,12 +80,12 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Unit:", "واحد"},
 		{"Stored cards:", "تعداد کارت ها"},
 		{"Enter the unit number", "شماره واحد را وارد کنید"},
-		{"Tap a card on the reader", "لطفا کارت را در مقابل کارتخوان قرار دهید"},
+		{"Tap a card on the reader", "کارت را جلوی کارت خوان قرار دهید"},
 		{"New cards are saved automatically", "کارت خودکار ذخیره می شود"},
 		{"Clear input", "پاک کردن ورودی"},
 		{"Delete all cards for this unit", "حذف همه کارت های این واحد"},
-		{"Delete one card", "حذف یک کارت"},
-		{"Scan a card or enter its 10 digits", "کارت را بزنید یا شماره ده رقمی را وارد کنید"},
+		{"Delete one card", "حذف کارت"},
+		{"Scan a card or enter its 10 digits", "کارت را جلوی کارت خوان قرار دهید"},
 		{"Find card", "جستجوی کارت"},
 		{"Cancel", "انصراف"},
 		{"Confirm", "تایید"},
@@ -105,6 +105,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Unit No.", "شماره واحد"},
 		{"Delete all", "حذف همه"},
 		{"Select", "انتخاب"},
+		{"Room number must be 1 to 3099", "شماره واحد نباید بیشتر از ۳۰۹۹ باشد"},
 };
 
 void *font_str(STRING_ID str_id)

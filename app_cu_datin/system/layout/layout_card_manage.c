@@ -48,15 +48,21 @@ static void fill(int x, int y, int w, int h, unsigned color)
 	gui_erase(&pos, color);
 }
 
-static void label(int x, int y, int w, int h, int size, unsigned color, const char *value)
+static void label_aligned(int x, int y, int w, int h, int size, unsigned color, align a, const char *value)
 {
 	if (!value[0])
 		return;
 	position pos = {{x, y}, {w, h}};
 	text t;
 	text_init(&t, &pos, size);
+	t.align = a;
 	t.font_color = color;
 	text_display(&t, value);
+}
+
+static void label(int x, int y, int w, int h, int size, unsigned color, const char *value)
+{
+	label_aligned(x, y, w, h, size, color, CENTER_MIDDLE, value);
 }
 
 typedef enum { HINT_DOWN, HINT_UP_DOWN, HINT_GUARD, HINT_DELETE, HINT_OK } CardHint;
@@ -118,7 +124,6 @@ static void unit_page(void)
 	label(157, 68, 40, 38, 24, YELLOW, count);
 	label(201, 10, 276, 32, 19, CYAN, font_str(STR_RFID_ENTER));
 	label(201, 43, 276, 32, 19, CYAN, font_str(STR_RFID_TAP));
-	label(201, 76, 276, 32, 16, CYAN, font_str(STR_RFID_AUTO));
 	if (!ui.input[0])
 	{
 		hint(20, 202, HINT_DOWN, STR_RFID_ONE);
@@ -153,21 +158,21 @@ static void tag_page(void)
 static void confirmation(void)
 {
 	bool one = ui.page == CONFIRM_TAG;
-	char unit[8];
-	snprintf(unit, sizeof(unit), "%d", ui.match.unit);
-	label(0, 9, 330, 32, 21, YELLOW, font_str(one ? STR_RFID_ONE : STR_RFID_ALL));
-	label(53, 43, 111, 35, 22, WHITE, font_str(STR_RFID_UNIT));
-	label(164, 43, 110, 35, 24, WHITE, unit);
+	char line[80];
+	label_aligned(24, 9, 296, 32, 20, YELLOW, LEFT_MIDDLE, font_str(one ? STR_RFID_ONE : STR_RFID_ALL));
+	snprintf(line, sizeof(line), "%s %d", (char *)font_str(STR_RFID_UNIT), ui.match.unit);
+	label_aligned(24, 43, 296, 35, 20, WHITE, LEFT_MIDDLE, line);
 	if (one)
-		label(0, 76, 330, 34, 22, WHITE, ui.input);
+	{
+		snprintf(line, sizeof(line), "%s %s", (char *)font_str(STR_CARD_MANAGE_TAG), ui.input);
+		label_aligned(24, 76, 296, 34, 20, WHITE, LEFT_MIDDLE, line);
+	}
 	else
 	{
-		char count[8];
-		snprintf(count, sizeof(count), "%d", card_count(ui.match.unit));
-		label(32, 76, 180, 34, 22, WHITE, font_str(STR_RFID_COUNT));
-		label(212, 76, 60, 34, 24, WHITE, count);
+		snprintf(line, sizeof(line), "%s %d", (char *)font_str(STR_RFID_COUNT), card_count(ui.match.unit));
+		label_aligned(24, 76, 296, 34, 20, WHITE, LEFT_MIDDLE, line);
 	}
-	label(0, 110, 330, 38, 25, YELLOW, font_str(STR_RFID_SURE));
+	label_aligned(24, 110, 296, 38, 20, YELLOW, LEFT_MIDDLE, font_str(STR_RFID_SURE));
 	for (int i = 0; i < 2; ++i)
 	{
 		int y = 23 + i * 70;
@@ -290,8 +295,11 @@ static bool receive_card(void)
 		ui.input[0] = 0;
 		ui.match = (CardRecord){0};
 		CardResult result = card_find(NULL, event.id, &ui.match);
-		if (result == CARD_OK && card_tag(event.id, ui.input))
+			if (result == CARD_OK && card_tag(event.id, ui.input))
+			{
 			refresh(STR_TOTAL, false);
+				card_manage_success_sound_play();
+			}
 		else
 		{
 			ui.input[0] = 0;

@@ -300,7 +300,7 @@ static void test_guard_and_language(void)
     end_monitor();
     lang = language_persian;
     enter(1234);
-    assert(strstr(message_text, "4321"));
+    assert(strstr(message_text, "1234"));
     tick(3000);
     assert(!strcmp(message_text, "در دسترس نیست"));
     tick(2000);

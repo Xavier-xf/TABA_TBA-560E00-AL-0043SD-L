@@ -44,7 +44,7 @@ static void dial_ring_icon_display(void)
 	}
 	else if (language_get() == language_persian)
 	{
-		pos.point.x = 300;
+		pos.point.x = 388;
 		pos.point.y = 48;
 		pos.vector.height = 42;
 		pos.vector.width = 42;
@@ -72,7 +72,7 @@ static void dial_guard_icon_display(void)
 	}
 	else if (language_get() == language_persian)
 	{
-		pos.point.x = 300;
+		pos.point.x = 388;
 		pos.point.y = 100;
 	}
 	resource res = resource_get(ROM_R_IMG_CALL_PAGE_GUARD_ICON_PNG);
@@ -99,7 +99,7 @@ static void dial_star_icon_display(void)
 	}
 	else if (language_get() == language_persian)
 	{
-		pos.point.x = 300;
+		pos.point.x = 388;
 		pos.point.y = 153;
 	}
 	resource res = resource_get(ROM_R_IMG_CALL_PAGE_STAR_ICON_PNG);
@@ -136,7 +136,7 @@ static void press_font_display(int x, int y)
 	position pos = {{x, y}, {90, 31}};
 
 	text_init(&press, &pos, 26);
-	press.align = LEFT_MIDDLE;
+	press.align = language_get() == language_persian ? RIGHT_MIDDLE : LEFT_MIDDLE;
 	text_display(&press, font_str(STR_DIAL_PRESS));
 }
 
@@ -164,18 +164,14 @@ static void input_unit_font_display(void)
 {
 	text input_unit;
 	position pos = {{42, 14}, {336, 31}};
-	if (language_get() == language_english)
+	bool persian = language_get() == language_persian;
+	if (persian)
 	{
-		pos.point.x = 42;
-		pos.point.y = 14;
-	}
-	else if (language_get() == language_persian)
-	{
-		pos.point.x = 230;
+		pos.point.x = 94;
 		pos.point.y = 14;
 	}
 	text_init(&input_unit, &pos, 26);
-	input_unit.align = LEFT_MIDDLE;
+	input_unit.align = persian ? RIGHT_MIDDLE : LEFT_MIDDLE;
 	text_display(&input_unit, font_str(STR_DIAL_INPUT_UNIT));
 }
 
@@ -197,8 +193,9 @@ static void call_guard_font_display(void)
 	}
 	else if (language_get() == language_persian)
 	{
-		pos.point.x = 80;
+		pos.point.x = 206;
 		pos.point.y = 106;
+		pos.vector.width = 174;
 	}
 	text_init(&call_guard, &pos, 26);
 	call_guard.align = RIGHT_MIDDLE;
@@ -223,8 +220,9 @@ static void dial_star_font_display(void)
 	}
 	else if (language_get() == language_persian)
 	{
-		pos.point.x = 150;
+		pos.point.x = 310;
 		pos.point.y = 162;
+		pos.vector.width = 70;
 	}
 	text_init(&star_corre, &pos, 26);
 	star_corre.align = RIGHT_MIDDLE;
@@ -242,22 +240,23 @@ static void unit_font_display(void)
 {
 	position pos;
 	text star_corre;
-	if (language_get() == language_english)
+	bool persian = language_get() == language_persian;
+	if (!persian)
 	{
 		pos.point.x = 43;
 		pos.point.y = 224;
 		pos.vector.height = 39;
 		pos.vector.width = 95;
 	}
-	else if (language_get() == language_persian)
+	else
 	{
-		pos.point.x = 300;
+		pos.point.x = 335;
 		pos.point.y = 224;
 		pos.vector.height = 39;
 		pos.vector.width = 95;
 	}
 	text_init(&star_corre, &pos, 32);
-	star_corre.align = RIGHT_MIDDLE;
+	star_corre.align = persian ? LEFT_MIDDLE : RIGHT_MIDDLE;
 	star_corre.font_color = 0xFFF5C612;
 	text_display(&star_corre, font_str(STR_DIAL_UNIT));
 }
@@ -284,9 +283,9 @@ static void dial_font_display(void)
 	}
 	else if (language == language_persian)
 	{
-		press_font_display(347, 50);
-		press_font_display(347, 106);
-		press_font_display(347, 162);
+		press_font_display(290, 50);
+		press_font_display(115, 106);
+		press_font_display(219, 162);
 	}
 
 	/* 显示分隔线 */
@@ -614,6 +613,8 @@ static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode, 
 #endif
 	if (elapsed < PASSWORD_HOLD_MS) return;
 	hold->active = false;
+	if (mode == INPUT_UNLOCK && !unlock_password_is_set())
+		return;
 #if KEY_DIAG
 	key_diag_dial_hold(name, "LONG_TRIGGER", elapsed);
 #endif

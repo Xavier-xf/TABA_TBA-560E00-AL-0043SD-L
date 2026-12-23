@@ -15,6 +15,8 @@ static bool fail_sync, guard_icon, delete_icon;
 static unsigned now = 5000;
 static char frame[12], shown[32][128];
 static unsigned colors[32];
+static align aligns[32];
+static int xs[32], sizes[32];
 static int length, labels;
 static enum language lang = language_english;
 int __real_fsync(int);
@@ -71,20 +73,28 @@ bool icon_display(const icon *img)
 bool text_init(text *t, const position *p, int size)
 {
     bounds(p);
-    *t = (text){.pos = *p, .font_size = size};
+    *t = (text){.pos = *p, .font_size = size, .align = CENTER_MIDDLE};
     return true;
 }
 bool text_display(text *t, const char *s)
 {
     assert(labels < 32 && strlen(s) < sizeof shown[0]);
     strcpy(shown[labels], s);
+    aligns[labels] = t->align;
+    xs[labels] = t->pos.point.x;
+    sizes[labels] = t->font_size;
     colors[labels++] = t->font_color;
     return true;
 }
+static int find_label(const char *s)
+{
+    for (int i = 0; i < labels; ++i) if (!strcmp(shown[i], s)) return i;
+    return -1;
+}
 static unsigned visible(const char *s)
 {
-    for (int i = 0; i < labels; ++i) if (!strcmp(shown[i], s)) return colors[i];
-    return 0;
+    int i = find_label(s);
+    return i >= 0 ? colors[i] : 0;
 }
 int uart_receive(int fd, char *data, int n, int timeout)
 {
@@ -143,6 +153,7 @@ static void unit_flow(void)
     layout_card_manage.enter();
     key(X); key(UP); key(OK); scan(A);
     assert(!visits && guard_icon && !delete_icon && visible("Back") && visible("Delete one card"));
+    assert(!visible(font_str(STR_RFID_AUTO)));
     digits("0"); key(UP); key(DOWN); scan(A); key(X);
     assert(!visits && !doors && !successes && visible(font_str(STR_RFID_INVALID)));
     assert(!delete_icon && guard_icon && visible("Clear input") && !visible("Unit No."));
@@ -174,7 +185,12 @@ static void unit_flow(void)
     scan(A); scan(D); assert(doors == 1);
     layout_card_manage.enter();
     digits("123"); key(X);
-    assert(visible("No") == 0xffff3434 && visible("123") && visible("Stored cards:") && visible("2"));
+    assert(visible("No") == 0xffff3434 && visible("Unit: 123") && visible("Stored cards: 2"));
+    const char *confirm_lines[] = {"Delete all cards for this unit", "Unit: 123", "Stored cards: 2", "Are you sure?"};
+    for (int i = 0; i < 4; ++i) {
+        int idx = find_label(confirm_lines[i]);
+        assert(idx >= 0 && aligns[idx] == LEFT_MIDDLE && xs[idx] == 24 && sizes[idx] == 20);
+    }
     assert(visible("Select") && visible("Cancel") && guard_icon && !delete_icon);
     scan(C); key(OK); assert(card_count(123) == 2 && doors == 1);
     key(X); key(DOWN); scan(D); key(X);
@@ -201,13 +217,16 @@ static void single_and_unit_delete(void)
     assert(visible("0000000008") && visible("Clear input") && visible("Find card") && !delete_icon);
     key(GUARD); assert(!visible("0000000008") && visible("TAG:") && visible("Back"));
     digits(A); key(OK);
-    assert(visible(A) && visible("123") && visible("No") == 0xffff3434);
+    assert(visible("TAG: " A) && visible("Unit: 123") && visible("No") == 0xffff3434);
     key(OK); assert(card_registered(ID_A));
-    scan(B); assert(visible(B)); scan("0000000009"); key(OK);
-    assert(!visible(B) && !visible("Yes"));
-    scan(B); key(GUARD); key(OK); result(STR_RFID_BAD_TAG);
+    int before_scan = successes, before_warn = warnings;
+    scan(B); assert(visible(B) && successes == before_scan + 1 && warnings == before_warn);
+    scan("0000000009"); key(OK);
+    assert(!visible(B) && !visible("Yes") && successes == before_scan + 1 && warnings > before_warn);
+    scan(B); assert(successes == before_scan + 2);
+    key(GUARD); key(OK); result(STR_RFID_BAD_TAG);
     digits(A); key(OK); key(DOWN); key(X);
-    assert(visible(A) && visible("Yes") == 0xffff3434 && guard_icon && !delete_icon);
+    assert(visible("TAG: " A) && visible("Yes") == 0xffff3434 && guard_icon && !delete_icon);
     key(GUARD); assert(visible(A) && visible("Find card") && card_registered(ID_A));
     key(OK); key(UP); assert(visible("Yes") == 0xffff3434);
     key(OK); result(STR_RFID_DELETED);
@@ -242,7 +261,7 @@ static void limits_and_persistence(void)
     }
     scan(A); result(STR_RFID_FULL); assert(card_count(3099) == 10);
     key(GUARD); key(DOWN); digits("0123456789"); key(OK);
-    assert(visible("3099") && visible("0123456789"));
+    assert(visible("واحد 3099") && visible("تگ / کارت 0123456789"));
     key(GUARD); key(GUARD); key(GUARD); key(GUARD);
     assert(doors == 2 && visits == 3);
     card_id_data_init();

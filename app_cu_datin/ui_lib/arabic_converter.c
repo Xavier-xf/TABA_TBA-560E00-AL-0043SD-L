@@ -214,13 +214,16 @@ wchar_t* convertArabic(wchar_t* normal,wchar_t* conver_str)
             
             if (onDigitalStart >= 0)
             {
-                int count = (writeCount - onDigitalStart) / 2;
+                int end = writeCount;
+                while (end > onDigitalStart && shaped[end - 1] == ' ')
+                    --end;
+                int count = (end - onDigitalStart) / 2;
                 int j;
                 for (j = 0; j < count; ++j)
                 {
                     unsigned short tmp = shaped[onDigitalStart + j];
-                    shaped[onDigitalStart + j] = shaped[writeCount - 1 - j];
-                    shaped[writeCount - 1 - j] = tmp;
+                    shaped[onDigitalStart + j] = shaped[end - 1 - j];
+                    shaped[end - 1 - j] = tmp;
                 }
                 onDigitalStart = -1;
             }
@@ -294,7 +297,7 @@ wchar_t* convertArabic(wchar_t* normal,wchar_t* conver_str)
         }
         else
         {
-            if (iswalnum(current) && onDigitalStart == -1)
+            if ((iswalnum(current) || (current >= 0x06F0 && current <= 0x06F9)) && onDigitalStart == -1)
                 onDigitalStart = writeCount;
 
             shaped[writeCount++] = current;
@@ -303,13 +306,16 @@ wchar_t* convertArabic(wchar_t* normal,wchar_t* conver_str)
 
     if (onDigitalStart >= 0)
     {
-        int count = (writeCount - onDigitalStart) / 2;
+        int end = writeCount;
+        while (end > onDigitalStart && shaped[end - 1] == ' ')
+            --end;
+        int count = (end - onDigitalStart) / 2;
         int j;
         for (j = 0; j < count; ++j)
         {
             unsigned short tmp = shaped[onDigitalStart + j];
-            shaped[onDigitalStart + j] = shaped[writeCount - 1 - j];
-            shaped[writeCount - 1 - j] = tmp;
+            shaped[onDigitalStart + j] = shaped[end - 1 - j];
+            shaped[end - 1 - j] = tmp;
         }
         onDigitalStart = -1;
     }

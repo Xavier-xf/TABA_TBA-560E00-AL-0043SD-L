@@ -4,7 +4,6 @@
 #include "layout_base.h"
 #include <string.h>
 
-#define INIT_UNLOCK_PASSWORD "1 2 3 4 5 6"
 #define INIT_SYSTEM_PASSWORD "1 2 3 4 5 6"
 #define USER_CONF_FILE "/app/data/data.ini"
 #define FACTORY_CONF_FILE "/app/data/factory.ini"
@@ -34,7 +33,7 @@ typedef enum
 static void resetPassWord(void)
 {
     pthread_mutex_lock(&mutex);
-    set_string_conf(UNLOCK_PASSWORD, INIT_UNLOCK_PASSWORD);
+    set_string_conf(UNLOCK_PASSWORD, "");
     set_string_conf(SET_PASSWORD, INIT_SYSTEM_PASSWORD);
     pthread_mutex_unlock(&mutex);
 }
@@ -96,8 +95,10 @@ static void factorySettingWithProgress(void)
         break;
 
     case RESET_STAGE_SAVE_DATA:
-        // 初始化用户配置
+        // 初始化用户配置并重置密码为出厂初始状态（开锁密码未设置，管理密码 123456）
         user_configure_init();
+        resetPassWord();
+        SettingsClass.cur_focus = SYSTEM_SET_FOCUS;
         reset_progress = 80;
         reset_stage = RESET_STAGE_SYNC;
         break;

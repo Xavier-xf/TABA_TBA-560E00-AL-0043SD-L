@@ -787,7 +787,7 @@ void intercom_call_cancel(void)
 
 static HOME_WRITE_RESULT intercom_set_home_id(unsigned char channel, unsigned int room)
 {
-	if (channel < HOME_ID1 || channel > HOME_ID4 || !room || room > 9999)
+	if (channel < HOME_ID1 || channel > HOME_ID4 || !room || room >= UNIT_NUMBER_LIMIT)
 		return HOME_WRITE_REJECTED;
 
 	pthread_mutex_lock(&intercom_lock);

@@ -31,37 +31,37 @@ static wchar_t persian_number_index(unsigned char c){
 
 	switch(c){
 		case '0': 
-			return 0x660;
+			return 0x6F0;
 			break;
 		case '1': 
-			return 0x661;
+			return 0x6F1;
 			break;
 		case '2': 
-			return 0x662;
+			return 0x6F2;
 			break;
 		case '3': 
-			return 0x663;
+			return 0x6F3;
 			break;
 		case '4': 
-			return 0x664;
+			return 0x6F4;
 			break;
 		case '5': 
-			return 0x665;
+			return 0x6F5;
 			break;
 		case '6': 
-			return 0x666;
+			return 0x6F6;
 			break;
 		case '7': 
-			return 0x667;
+			return 0x6F7;
 			break;
 		case '8': 
-			return 0x668;
+			return 0x6F8;
 			break;
 		case '9': 
-			return 0x669;
+			return 0x6F9;
 			break;
 		default :
-			return 0x660;
+			return 0x6F0;
 			break;
 	}
 }
@@ -95,14 +95,6 @@ static int utf2_unicode(wchar_t* des, int size, const char* str_temp, bool persi
             s += 4;
         } else {
             break;
-        }
-    }
-    // Numeric fields pass through the right-to-left converter too. Reverse code points, not UTF-8 bytes.
-    if (persian && str_temp[0] >= '0' && str_temp[0] <= '9') {
-        for (int i = 0; i < d / 2; i++) {
-            wchar_t tmp = des[i];
-            des[i] = des[d - i - 1];
-            des[d - i - 1] = tmp;
         }
     }
     return d;
