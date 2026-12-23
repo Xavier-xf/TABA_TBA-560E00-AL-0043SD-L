@@ -220,7 +220,11 @@ bool font_decodec(font_decodec_info* info)
                 {
                     continue;
                 }
-                buffer[j*image_width + i] = slot->bitmap.buffer[q*slot->bitmap.pitch+p];
+                // Overlapping Persian glyphs must not erase or thin the preceding stroke.
+                unsigned char *pixel = &buffer[j * image_width + i];
+                unsigned char coverage = slot->bitmap.buffer[q * slot->bitmap.pitch + p];
+                if (!persian || coverage > *pixel)
+                    *pixel = coverage;
             }
             
         }

@@ -11,7 +11,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"PRESS", "فشار دهید"},
 		{"ENTER UNIT NUMBER AND", "شماره واحد را وارد کنید و"},
 		{"TO CALL GUARD", "برای تماس با نگهبان"},
-		{"TO CLEAR", "تصحیح"},
+		{"TO CLEAR", "برای تصحیح فشار دهید"},
 		{"UNIT:", "واحد:"},
 		// layout calling font
 		{"Calling", "در حال تماس"},
@@ -31,7 +31,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"System Setting", "تنظیمات سیستم"},
 		{"Unlock Password", "تنظیمات رمز درب بازکن"},
 		{"Setting Password", "تنظیمات رمز ورودی"},
-		{"OutPut", "خروجی / دیکودر"},
+		{"OutPut", "خروجی"},
 		{"RFID", "تعریف کارت"},
 		// layout system set font
 		{"Time and Date", "ساعت و تاریخ"},
@@ -97,7 +97,6 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Not saved. Try again", "ذخیره نشد. دوباره تلاش کنید"},
 		{"Saving...", "در حال ذخیره"},
 		{"Multiple matches. Scan the card", "چند مورد یافت شد. کارت را بزنید"},
-		{"Are you sure?", "آیا مطمئن هستید؟"},
 		{"Enter all 10 digits", "شماره ده رقمی را وارد کنید"},
 		{"Card saved", "کارت ذخیره شد"},
 		{"Card deleted", "کارت حذف شد"},
@@ -105,7 +104,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Unit No.", "شماره واحد"},
 		{"Delete all", "حذف همه"},
 		{"Select", "انتخاب"},
-		{"Room number must be 1 to 3099", "شماره واحد نباید بیشتر از ۳۰۹۹ باشد"},
+		{"Unit number must be between 1 and 3099", "شماره واحد نباید بیشتر از ۳۰۹۹ باشد"},
 };
 
 void *font_str(STRING_ID str_id)

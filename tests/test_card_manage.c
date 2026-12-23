@@ -143,6 +143,19 @@ static void digits(const char *s) { while (*s) key(KEY_INDEX_0 + *s++ - '0'); }
 #define ID_A "ID:303030303030303030310d0a"
 #define ID_B "ID:303030303030303030320d0a"
 
+static void check_confirmation(void)
+{
+    assert(!visible("Are you sure?") && !visible("آیا مطمئن هستید؟"));
+    assert(visible(font_str(STR_COMMON_NO)) == 0xffff3434);
+    int yes = find_label(font_str(STR_COMMON_YES));
+    assert(yes >= 0 && sizes[yes] == 26 && colors[yes] == 0xffffed40);
+    const STRING_ID hints[] = {STR_RFID_SELECT, STR_RFID_CONFIRM, STR_RFID_CANCEL};
+    for (int i = 0; i < 3; ++i) {
+        int j = find_label(font_str(hints[i]));
+        assert(j >= 0 && sizes[j] == sizes[yes] && colors[j] == colors[yes]);
+    }
+}
+
 static void unit_flow(void)
 {
     const position logo = TABA_LOGO_POS;
@@ -186,8 +199,9 @@ static void unit_flow(void)
     layout_card_manage.enter();
     digits("123"); key(X);
     assert(visible("No") == 0xffff3434 && visible("Unit: 123") && visible("Stored cards: 2"));
-    const char *confirm_lines[] = {"Delete all cards for this unit", "Unit: 123", "Stored cards: 2", "Are you sure?"};
-    for (int i = 0; i < 4; ++i) {
+    const char *confirm_lines[] = {"Delete all cards for this unit", "Unit: 123", "Stored cards: 2"};
+    check_confirmation();
+    for (int i = 0; i < 3; ++i) {
         int idx = find_label(confirm_lines[i]);
         assert(idx >= 0 && aligns[idx] == LEFT_MIDDLE && xs[idx] == 24 && sizes[idx] == 20);
     }
@@ -217,6 +231,7 @@ static void single_and_unit_delete(void)
     assert(visible("0000000008") && visible("Clear input") && visible("Find card") && !delete_icon);
     key(GUARD); assert(!visible("0000000008") && visible("TAG:") && visible("Back"));
     digits(A); key(OK);
+    check_confirmation();
     assert(visible("TAG: " A) && visible("Unit: 123") && visible("No") == 0xffff3434);
     key(OK); assert(card_registered(ID_A));
     int before_scan = successes, before_warn = warnings;
@@ -252,7 +267,14 @@ static void limits_and_persistence(void)
     // A complete subsequent frame must work without an inter-frame timeout.
     now += 10; feed("0123456780\r\n", 12); layout_card_manage.timer();
     result(STR_RFID_SAVED); assert(card_count(3099) == 1);
-    key(X); key(UP); key(OK); result(STR_RFID_CLEARED);
+    int hint = find_label("حذف همه");
+    assert(hint >= 0 && sizes[hint] == 17 && xs[hint] == 329 && colors[hint] == 0xff79ffff);
+    assert(!visible("حذف همه کارت های این واحد"));
+    key(X);
+    check_confirmation();
+    assert(visible("حذف همه کارت های این واحد"));
+    key(UP); key(OK); result(STR_RFID_CLEARED);
+    assert(visible("کارت های واحد حذف شدند") && visible("حذف همه"));
     assert(!card_count(3099));
     for (int i = 0; i < 10; ++i) {
         char s[16]; snprintf(s, sizeof s, "012345678%d", i);
@@ -261,6 +283,7 @@ static void limits_and_persistence(void)
     }
     scan(A); result(STR_RFID_FULL); assert(card_count(3099) == 10);
     key(GUARD); key(DOWN); digits("0123456789"); key(OK);
+    check_confirmation();
     assert(visible("واحد 3099") && visible("تگ / کارت 0123456789"));
     key(GUARD); key(GUARD); key(GUARD); key(GUARD);
     assert(doors == 2 && visits == 3);

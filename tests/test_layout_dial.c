@@ -21,7 +21,9 @@ static int fake_clock(clockid_t id, struct timespec *ts)
 #endif
 
 static void (*keys[KEY_INDEX_TOTAL][KEY_STATE_TOTAL])(void);
-static int paints, calls;
+static int paints, calls, limit_prompts, x_labels, door_pulses, door_sounds;
+static char last_status[128];
+extern bool standby_timer_check(void);
 static char painted[16], digital_time[6];
 static int clock_paints, password_prompts, saves;
 static int arrow_y, highlight_y, stars, placeholders, status_paints, standby_polls;
@@ -36,6 +38,7 @@ static enum language lang = language_english;
 static struct ak_date rtc = {.year = 2026, .month = 0, .day = 0, .hour = 9, .minute = 5};
 static char last_password_row[2][96];
 static text last_settings_card_text;
+static text last_settings_floor_text;
 static char last_settings_card_str[64];
 
 bool key_touch_handle_register(KEY_INDEX k, KEY_STATE s, void (*f)(void))
@@ -52,15 +55,29 @@ bool text_display(text *t, const char *str)
         ++clock_paints;
     }
     check_bounds(&t->pos);
+    if (page == &layout_dial && !strcmp(str, font_str(STR_HOME_ID_SET_LIMIT))) {
+        assert(t->pos.point.y + t->pos.vector.height < 220);
+        assert(t->erase && t->bg_color && t->font_color == 0xfffed606);
+        ++limit_prompts;
+    }
+    if (page == &layout_dial && t->pos.point.y == 162 && lang == language_persian) {
+        assert(!strcmp(str, "برای تصحیح فشار دهید"));
+        assert(t->align == RIGHT_MIDDLE && t->pos.point.x + t->pos.vector.width == 380);
+        ++x_labels;
+    }
     if (page == &layout_settings && !strcmp(str, font_str(STR_SET_CARD_MANAGEMENT))) {
         last_settings_card_text = *t;
         snprintf(last_settings_card_str, sizeof(last_settings_card_str), "%s", str);
+    }
+    if (page == &layout_settings && !strcmp(str, font_str(STR_SET_CONFIGURE_UNIT_ADDR))) {
+        last_settings_floor_text = *t;
     }
     if (page == &layout_password && t->pos.point.y < TABA_LOGO_Y) {
         if (t->pos.vector.width == 32) {
             assert(!strcmp(str, "*"));
             ++stars;
         } else if (t->pos.point.y == 155) {
+            snprintf(last_status, sizeof(last_status), "%s", str);
             ++status_paints;
         } else {
             assert(strstr(str, lang == language_english ? "6-Digit" : "6 رقم"));
@@ -108,9 +125,9 @@ bool analog_clock_update(void) { return true; }
 bool analog_clock_deinit(void) { return true; }
 int ak_get_localdate(struct ak_date *d) { *d = rtc; return AK_SUCCESS; }
 void __wrap_date_set(struct ak_date *d) { ++saves; rtc = *d; }
-void swiping_card_sound_play(void) { assert(0); }
+void swiping_card_sound_play(void) { ++door_sounds; }
 void warn_sound_play(void) { assert(0); }
-bool password_open_door_pulse(void) { assert(0); return false; }
+bool password_open_door_pulse(void) { ++door_pulses; return true; }
 static int unlock_configured = 1;
 static char unlock_pwd_buf[32] = "2 2 2 2 2 2";
 static char setting_pwd_buf[32] = "3 3 3 3 3 3";
@@ -140,8 +157,6 @@ long ak_diff_ms_time(const struct ak_timeval *a, const struct ak_timeval *b)
 {
     return ((long)a->sec - (long)b->sec) * 1000 + ((long)a->usec - (long)b->usec) / 1000;
 }
-bool standby_timer_close(void) { return true; }
-bool standby_timer_open(int ms, void (*f)(void)) { return true; }
 enum language language_get(void) { return lang; }
 bool icon_init(icon *i, const position *p, const resource *r)
 {
@@ -157,7 +172,7 @@ bool icon_display(const icon *i)
         arrow_y = i->pos.point.y;
     return true;
 }
-bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p}; return true; }
+bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p, .font_size = size}; return true; }
 bool gui_erase(const position *p, unsigned int c)
 {
     check_bounds(p);
@@ -180,6 +195,7 @@ static void key(KEY_INDEX k, KEY_STATE s)
                             s == KEY_STATE_DOWN ? "down" : s == KEY_STATE_UP ? "up" : "long");
     if (s == KEY_STATE_DOWN) now_us += 500; /* global callback */
 #endif
+    if (s == KEY_STATE_DOWN) standby_timer_reset();
     if (keys[k][s]) keys[k][s]();
 #if KEY_DIAG
     now_us += 700;
@@ -259,6 +275,47 @@ static void test_edit(void)
     tap_x();
     assert(page == &layout_dial);
     puts("PASS: four-digit limit, X down/up, erase and refill (1235)");
+}
+
+static void test_dial_limit(void)
+{
+    assert(page == &layout_dial && !calls);
+    limit_prompts = 0; /* diagnostic stress also exercises 4321 */
+    lang = language_persian;
+    os_layout_goto(&layout_dial);
+    int labels = x_labels;
+    assert(labels > 0);
+    type_digits("310");
+    assert(!limit_prompts);
+    type_digits("0");
+    assert(limit_prompts == 1 && !strcmp(painted, "3 1 0 0"));
+    clock_ms += 1499;
+    page->timer();
+    assert(x_labels == labels);
+    ++clock_ms;
+    page->timer();
+    assert(x_labels == labels + 1 && !strcmp(painted, "3 1 0 0"));
+    key(KEY_INDEX_RING, KEY_STATE_DOWN);
+    assert(limit_prompts == 2 && !calls && page == &layout_dial);
+    tap_x();
+    assert(x_labels == labels + 2 && !strcmp(painted, "3 1 0"));
+    key(KEY_INDEX_RING, KEY_STATE_DOWN);
+    assert(calls == 1 && CallingClass.call_object == CALL_USER);
+    expect_room("0310");
+    calls = 0;
+    lang = language_english;
+    os_layout_goto(&layout_dial);
+    type_digits("99999");
+    assert(limit_prompts == 3 && !strcmp(painted, "9 9 9 9"));
+    key(KEY_INDEX_RING, KEY_STATE_DOWN);
+    assert(limit_prompts == 4 && !calls);
+    os_layout_goto(&layout_standby);
+    type_digits("1");
+    clock_ms += 2000;
+    page->timer();
+    assert(!strcmp(painted, "1") && !calls);
+    tap_x();
+    puts("PASS: T32 out-of-range prompt, timeout, X correction, no call and no stale prompt");
 }
 
 static void test_call(const char *input, CALL_OBJECT target, const char *room)
@@ -501,6 +558,83 @@ static void test_time_set(void)
     puts("PASS: time editing, cancellation, range checks, Gregorian and Persian leap days");
 }
 
+static void enter_unlock(void)
+{
+    assert(page == &layout_dial || page == &layout_standby);
+    key(KEY_INDEX_STAR, KEY_STATE_DOWN);
+    clock_ms += 3000;
+    key(KEY_INDEX_STAR, KEY_STATE_LONG_DOWN);
+    key(KEY_INDEX_STAR, KEY_STATE_UP);
+    assert(page == &layout_password && PasswordClass.trigger_mode == INPUT_UNLOCK);
+}
+
+static void test_unlock_retry(void)
+{
+    os_layout_goto(&layout_dial);
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        enter_unlock();
+        type_digits("111111");
+        for (int tick = 0; tick < 30 && page == &layout_password; ++tick) page->timer();
+        assert(page == (attempt < 2 ? &layout_dial : &layout_password));
+    }
+    assert(!strcmp(last_status, "Please wait 30 seconds"));
+    int masks = stars;
+    clock_ms += 16000;
+    assert(!standby_timer_check());
+    page->timer();
+    assert(!strcmp(last_status, "Please wait 14 seconds"));
+    type_digits("6");
+    assert(stars == masks && !door_pulses);
+    clock_ms += 14000;
+    for (int tick = 0; tick < 40; ++tick) page->timer();
+    assert(page == &layout_password && PasswordClass.password_status == PASSWORD_STATUS_NONE);
+    assert(!PasswordClass.dialog_box[0]->cursor.index && !PasswordClass.dialog_box[0]->font.string1[0]);
+    type_digits("111111");
+    page->timer();
+    assert(!strcmp(last_status, "Please wait 60 seconds"));
+    tap_x();
+    assert(page == &layout_dial);
+    os_layout_goto(&layout_settings);
+    SettingsClass.cur_focus = PASSWORD_SET_FOCUS;
+    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
+    assert(page == &layout_password && PasswordClass.trigger_mode == INPUT_OLD_SETTING);
+    type_digits("333333"); /* management password remains independent */
+    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
+    assert(PasswordClass.trigger_mode == INPUT_NEW_SETTING);
+    tap_x();
+    assert(page == &layout_settings);
+    os_layout_goto(&layout_dial);
+    enter_unlock();
+    assert(!strcmp(last_status, "Please wait 57 seconds"));
+    clock_ms += 56999;
+    assert(!standby_timer_check());
+    page->timer();
+    assert(!strcmp(last_status, "Please wait 1 seconds"));
+    masks = stars;
+    type_digits("6");
+    assert(stars == masks && !door_pulses);
+    ++clock_ms; /* key before the next display tick */
+    type_digits("6");
+    assert(stars == masks + 1 && PasswordClass.dialog_box[0]->cursor.index == 1);
+    type_digits("54321");
+    for (int tick = 0; tick < 30; ++tick) page->timer();
+    assert(door_pulses == 1 && door_sounds == 1 && page == &layout_dial);
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        enter_unlock();
+        type_digits("111111");
+        for (int tick = 0; tick < 30 && page == &layout_password; ++tick) page->timer();
+    }
+    assert(page == &layout_password && !strcmp(last_status, "Please wait 30 seconds"));
+    clock_ms += 30000;
+    assert(!standby_timer_check());
+    page->timer();
+    clock_ms += 14999;
+    assert(!standby_timer_check() && page == &layout_password);
+    clock_ms += 2;
+    assert(standby_timer_check() && page == &layout_standby && door_pulses == 1);
+    puts("PASS: T34 same-page retry, independent lockouts, 30/60s, X re-entry and fresh 15s idle");
+}
+
 int main(void)
 {
     layout_dial.init();
@@ -602,6 +736,8 @@ int main(void)
     os_layout_goto(&layout_settings);
     assert(last_settings_card_text.pos.point.x == 330 && last_settings_card_text.pos.point.y == 96);
     assert(last_settings_card_text.font_size == 20 && last_settings_card_text.align == LEFT_TOP);
+    assert(last_settings_floor_text.pos.point.x == 330 && last_settings_floor_text.pos.point.y == 35);
+    assert(last_settings_floor_text.font_size == 20 && last_settings_floor_text.align == LEFT_TOP);
     lang = language_english;
     os_layout_goto(&layout_settings);
     SettingsClass.cur_focus = UNLOCK_SET_FOCUS;
@@ -620,45 +756,14 @@ int main(void)
     key(KEY_INDEX_POUND, KEY_STATE_DOWN);
     for (int tick = 0; tick < 30; ++tick) page->timer();
     assert(page == &layout_settings && unlock_password_is_set() && !strcmp(get_string_conf(UNLOCK_PASSWORD), "6 5 4 3 2 1"));
-    /* Trigger 3 wrong attempts on unlock password, verify setting password has no wait. */
-    for (int attempt = 0; attempt < 3; ++attempt) {
-        os_layout_goto(&layout_standby);
-        key(KEY_INDEX_STAR, KEY_STATE_DOWN);
-        clock_ms += 3000;
-        key(KEY_INDEX_STAR, KEY_STATE_LONG_DOWN);
-        key(KEY_INDEX_STAR, KEY_STATE_UP);
-        assert(page == &layout_password && PasswordClass.trigger_mode == INPUT_UNLOCK);
-        type_digits("111111");
-        key(KEY_INDEX_POUND, KEY_STATE_DOWN);
-        for (int tick = 0; tick < 30 && page == &layout_password; ++tick) page->timer();
-    }
-    if (page != &layout_password) {
-        os_layout_goto(&layout_standby);
-        key(KEY_INDEX_STAR, KEY_STATE_DOWN);
-        clock_ms += 3000;
-        key(KEY_INDEX_STAR, KEY_STATE_LONG_DOWN);
-        key(KEY_INDEX_STAR, KEY_STATE_UP);
-    }
-    assert(page == &layout_password && PasswordClass.trigger_mode == INPUT_UNLOCK);
-    int stars_before = stars;
-    type_digits("6"); /* blocked by unlock delay */
-    assert(stars == stars_before);
-    tap_x();
-    assert(page == &layout_dial);
-    os_layout_goto(&layout_settings);
-    SettingsClass.cur_focus = PASSWORD_SET_FOCUS;
-    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
-    assert(page == &layout_password && PasswordClass.trigger_mode == INPUT_OLD_SETTING);
-    type_digits("333333"); /* not blocked by unlock lockout! */
-    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
-    assert(PasswordClass.trigger_mode == INPUT_NEW_SETTING);
-    tap_x();
-    assert(page == &layout_settings);
-    clock_ms += 31000; /* expire unlock delay and restore fixture */
+    test_unlock_retry();
     set_string_conf(UNLOCK_PASSWORD, "2 2 2 2 2 2");
     os_layout_goto(&layout_dial);
     test_time_set();
+    test_dial_limit();
     test_call("", 0, "0000");
+    test_call("0", CALL_GUARD, "0000");
+    test_call("3099", CALL_USER, "3099");
     test_call("0000", CALL_GUARD, "0000");
     test_call("42", CALL_USER, "0042");
     test_call("1234", CALL_USER, "1234");

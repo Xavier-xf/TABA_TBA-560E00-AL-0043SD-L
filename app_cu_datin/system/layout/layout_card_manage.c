@@ -101,7 +101,8 @@ static void hint(int x, int width, CardHint key, STRING_ID id)
 			arrow(left + 29, -1);
 		}
 	}
-	label(rtl ? x : x + 42, 156, width - 42, 32, 17, CYAN, font_str(id));
+	bool confirm = ui.page == CONFIRM_UNIT || ui.page == CONFIRM_TAG;
+	label(rtl ? x : x + 42, 156, width - 42, 32, confirm ? 26 : 17, confirm ? YELLOW : CYAN, font_str(id));
 }
 
 static void field(int x, int y, int w, const char *input)
@@ -159,20 +160,19 @@ static void confirmation(void)
 {
 	bool one = ui.page == CONFIRM_TAG;
 	char line[80];
-	label_aligned(24, 9, 296, 32, 20, YELLOW, LEFT_MIDDLE, font_str(one ? STR_RFID_ONE : STR_RFID_ALL));
+	label_aligned(24, 14, 296, 32, 20, YELLOW, LEFT_MIDDLE, font_str(one ? STR_RFID_ONE : STR_RFID_ALL));
 	snprintf(line, sizeof(line), "%s %d", (char *)font_str(STR_RFID_UNIT), ui.match.unit);
-	label_aligned(24, 43, 296, 35, 20, WHITE, LEFT_MIDDLE, line);
+	label_aligned(24, 56, 296, 35, 20, WHITE, LEFT_MIDDLE, line);
 	if (one)
 	{
 		snprintf(line, sizeof(line), "%s %s", (char *)font_str(STR_CARD_MANAGE_TAG), ui.input);
-		label_aligned(24, 76, 296, 34, 20, WHITE, LEFT_MIDDLE, line);
+		label_aligned(24, 98, 296, 34, 20, WHITE, LEFT_MIDDLE, line);
 	}
 	else
 	{
 		snprintf(line, sizeof(line), "%s %d", (char *)font_str(STR_RFID_COUNT), card_count(ui.match.unit));
-		label_aligned(24, 76, 296, 34, 20, WHITE, LEFT_MIDDLE, line);
+		label_aligned(24, 98, 296, 34, 20, WHITE, LEFT_MIDDLE, line);
 	}
-	label_aligned(24, 110, 296, 38, 20, YELLOW, LEFT_MIDDLE, font_str(STR_RFID_SURE));
 	for (int i = 0; i < 2; ++i)
 	{
 		int y = 23 + i * 70;

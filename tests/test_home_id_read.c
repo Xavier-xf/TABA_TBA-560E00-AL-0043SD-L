@@ -226,6 +226,15 @@ static void test_room_save(void)
     enter(3);
     read_four(9, 10, 11, 12);
     assert(saves == 1 && count == 4);
+    for (int i = 0; i < 4; ++i) {
+        keys[KEY_INDEX_UP]();
+        assert(HomeIdSetClass.cur_focus == (i + 1) % 4);
+    }
+    for (int i = 0; i < 4; ++i) {
+        keys[KEY_INDEX_DOWN]();
+        assert(HomeIdSetClass.cur_focus == 3 - i);
+    }
+    assert(!writes);
     /* T08: reject a duplicate, restore the confirmed number even on quick navigation. */
     type_digits("10");
     keys[KEY_INDEX_POUND]();
@@ -233,10 +242,10 @@ static void test_room_save(void)
     assert(!writes && HomeIdSetClass.cur_focus == 0);
     assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_EXISTED);
     assert(!strcmp(prompt, "Exists"));
-    keys[KEY_INDEX_DOWN]();
+    keys[KEY_INDEX_UP]();
     check_slot(0, 9);
     assert(HomeIdSetClass.cur_focus == 1);
-    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_DOWN]();
     type_digits("0000");
     keys[KEY_INDEX_UP]();
     check_slot(0, 9);
@@ -247,7 +256,7 @@ static void test_room_save(void)
     type_digits("3100");
     keys[KEY_INDEX_POUND]();
     assert(!writes && HomeIdSetClass.cur_focus == 0 && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_LIMIT);
-    assert(!strcmp(limit_msg, font_str(STR_HOME_ID_SET_LIMIT)));
+    assert(!strcmp(limit_msg, "Unit number must be between 1 and 3099"));
     check_slot(0, 9);
     keys[KEY_INDEX_STAR](); /* X dismisses the limit popup without leaving the page */
     assert(page == &layout_home_id_set && logo_visible && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
@@ -257,12 +266,12 @@ static void test_room_save(void)
     for (int i = 0; i < 30; ++i) tick(31);
     assert(logo_visible && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
     type_digits("009"); /* unchanged */
-    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_DOWN]();
     check_slot(0, 9);
     assert(!writes && HomeIdSetClass.cur_focus == 3);
     type_digits("1");
     keys[KEY_INDEX_STAR]();
-    keys[KEY_INDEX_DOWN]();
+    keys[KEY_INDEX_UP]();
     check_slot(3, 12);
     assert(!writes && HomeIdSetClass.cur_focus == 0);
 
@@ -308,13 +317,13 @@ static void test_room_save(void)
     assert(!strcmp(prompt, "Fail"));
     assert(HomeIdSetClass.cur_focus == 2 && saves == 3 && UserData.home_id[2] == 11);
     type_digits("255");
-    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_DOWN]();
     acknowledge_write();
     read_four(95, 97, 255, 12);
     assert(writes == 4 && HomeIdSetClass.cur_focus == 1 && saves == 4);
 
     /* T10: no reply, then a partial reply. Retry is read-only. */
-    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_DOWN]();
     type_digits("94");
     keys[KEY_INDEX_POUND]();
     tick(300); tick(300); tick(300); tick(5000);
@@ -348,12 +357,17 @@ static void test_room_save(void)
     assert(logo_visible && HomeIdSetClass.cur_focus == 1 && writes == 5);
     check_slot(1, 97);
     type_digits("777");
-    keys[KEY_INDEX_UP]();
+    keys[KEY_INDEX_DOWN]();
     keys[KEY_INDEX_POUND](); /* YES */
     assert(logo_visible && writes == 6 && written_channel == 2 && written_room == 777);
     acknowledge_write();
     read_four(94, 777, 255, 12);
     assert(saves == 6 && count == 4 && HomeIdSetClass.cur_focus == 0);
+    /* Navigate by channel, not the order of 94, 777, 255 and 12. */
+    keys[KEY_INDEX_UP](); keys[KEY_INDEX_UP]();
+    assert(HomeIdSetClass.cur_focus == 2 && writes == 6);
+    keys[KEY_INDEX_DOWN](); keys[KEY_INDEX_DOWN]();
+    assert(HomeIdSetClass.cur_focus == 0 && writes == 6);
     for (int i = 0; i < count; ++i) assert(UserData.home_id[i] != 97);
     type_digits("333");
     keys[KEY_INDEX_POUND]();
@@ -390,7 +404,7 @@ static void test_room_save(void)
     Intercom.status = INT_IDLE;
     count = sizeof(UserData.home_id) / sizeof(UserData.home_id[0]) + 1;
     type_digits("91");
-    keys[KEY_INDEX_DOWN]();
+    keys[KEY_INDEX_UP]();
     acknowledge_write();
     read_four(91, 777, 255, 12);
     assert(writes == 10 && saves == 7 && HomeIdSetClass.cur_focus == 1);
@@ -518,6 +532,10 @@ int main(int argc, char **argv)
     assert(!strcmp(status, font_str(STR_BRANCH_ONLINE)) && strcmp(status, "Online"));
     assert(!strcmp(HomeIdSetClass.dialog_box[3]->font.string1, "9999"));
     keys[KEY_INDEX_DOWN]();
+    assert(HomeIdSetClass.cur_focus == HOME_ID_SET_M4_DIALOG_BOX);
+    keys[KEY_INDEX_UP]();
+    assert(HomeIdSetClass.cur_focus == HOME_ID_SET_M1_DIALOG_BOX);
+    keys[KEY_INDEX_DOWN]();
     keys[KEY_INDEX_DOWN]();
     assert(HomeIdSetClass.cur_focus == HOME_ID_SET_M3_DIALOG_BOX);
     keys[KEY_INDEX_STAR](); /* read-only X behavior is intentionally unchanged */
@@ -542,7 +560,7 @@ int main(int argc, char **argv)
     tick(31);
     assert(saves == 3);
     for (int i = 0; i < 30; ++i) tick(31); /* let the save confirmation close */
-    keys[KEY_INDEX_DOWN]();
+    keys[KEY_INDEX_UP]();
     assert(HomeIdSetClass.cur_focus == HOME_ID_SET_M3_DIALOG_BOX);
     type_digits("123");
     keys[KEY_INDEX_STAR]();
@@ -588,6 +606,10 @@ void os_layout_goto(const layout *p)
 }
 bool text_display(text *t, const char *s)
 {
+    if (page == &layout_home_id_set && t->pos.point.y == 59)
+        assert(t->font_size == (lang == language_persian ? 24 : 20));
+    if (page == &layout_home_id_set && t->pos.point.y == 113)
+        assert(t->font_size == (lang == language_persian ? 30 : 22));
     if (page == &layout_OutPUT) assert(strcmp(s, font_str(STR_HOME_ID_UNIT_SET)) != 0);
     if (page == &layout_home_id_set && t->pos.point.y == 15 && t->pos.point.x == 24) {
         snprintf(title_label, sizeof(title_label), "%s", s);
@@ -635,7 +657,7 @@ bool gui_erase(const position *p, unsigned int c)
         *retry = 0;
     return true;
 }
-bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p}; return true; }
+bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p, .font_size = size}; return true; }
 bool icon_init(icon *i, const position *p, const resource *r) { *i = (icon){.pos = *p}; if (r) i->res = *r; return true; }
 bool icon_display(const icon *i) { return true; }
 bool draw_rect(const position *p, unsigned int c) { return true; }

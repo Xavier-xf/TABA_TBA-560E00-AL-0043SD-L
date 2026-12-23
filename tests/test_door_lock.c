@@ -193,6 +193,8 @@ int set_string_conf(enum sys_conf i, char *v) { assert(0 && "unexpected credenti
 void os_layout_goto(const layout *to) {}
 void goto_layout_standby(void) {}
 bool standby_timer_open(int ms, void (*f)(void)) { return true; }
+bool standby_timer_close(void) { return true; }
+int unlock_password_is_set(void) { return 1; }
 bool standby_timer_reset(void) { return true; }
 void taba_btn_display(void) {}
 void swiping_card_sound_play(void) {}

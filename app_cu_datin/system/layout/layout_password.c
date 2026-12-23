@@ -7,6 +7,7 @@
 #include "key_diag.h"
 
 #define PASSWORD_DIGITS 6
+#define PASSWORD_IDLE_MS 15000
 
 typedef struct
 {
@@ -20,6 +21,7 @@ static PASSWORD_LOCKOUT password_lockouts[2] = {{0, 0, false, -1}, {0, 0, false,
 static char show_password_status_count = 0;
 
 static int password_record_error(void);
+static void update_delay_countdown(void);
 
 /* 提示、掩码、状态行分区，所有局部擦除均在底栏上方。 */
 static const position password_status_pos = {{16, 155}, {448, 34}};
@@ -201,7 +203,14 @@ static void layout_password_enter(void)
 	KD_STAGE(KD_FONT, PasswordClass.widget_show.font());
 	KD_STAGE(KD_WIDGET, PasswordClass.widget_show.dialog_box());
 	PasswordClass.key_register();			// 注册按键
-	standby_timer_open(15 * 1000, goto_layout_standby);
+	if (PasswordClass.trigger_mode == INPUT_UNLOCK && password_delay_active())
+	{
+		// 主动退出后重进，仍按原始起点等待；若已到期则立即恢复输入。
+		standby_timer_close();
+		update_delay_countdown();
+	}
+	else
+		standby_timer_open(PASSWORD_IDLE_MS, goto_layout_standby);
 }
 
 /*********************************************************************************************************
@@ -313,13 +322,22 @@ static void update_delay_countdown(void)
 		lockout->in_delay_mode = false;
 		lockout->displayed_seconds = -1;
 		gui_erase(&password_status_pos, 0);
+		if (PasswordClass.trigger_mode == INPUT_UNLOCK)
+		{
+			// 只消费本次错误提示，不重置累计错误数，也不走普通输错的退页路径。
+			PasswordClass.password_status = PASSWORD_STATUS_NONE;
+			show_password_status_count = 0;
+			password_dialog_number_init();
+			password_empty_row(PasswordClass.cur_focus);
+			standby_timer_open(PASSWORD_IDLE_MS, goto_layout_standby);
+		}
 		LOG_WHITE("Password delay period ended, can retry now\n");
 		return;
 	}
 
 	// 计算并显示剩余时间
 	unsigned long remaining_time = delay_time - elapsed_time;
-	int remaining_seconds = (remaining_time + 500) / 1000; // 四舍五入到秒
+	int remaining_seconds = (remaining_time + 999) / 1000; // 倒计时未结束时不提前显示 0
 	display_delay_message(remaining_seconds);
 }
 
@@ -352,7 +370,11 @@ static void password_error_status_font_display(void)
 					STR_PASSWORD_OLD_PASSWORD_ERROR : STR_PASSWORD_ERROR));
 				int delay_seconds = password_record_error();
 				if (delay_seconds)
+				{
+					if (PasswordClass.trigger_mode == INPUT_UNLOCK)
+						standby_timer_close();
 					display_delay_message(delay_seconds);
+				}
 			}
 			else if (PasswordClass.password_status == PASSWORD_SUCCESS)
 			{
@@ -476,6 +498,9 @@ static bool check_password(void)
  *********************************************************************************************************/
 static void password_input_add_number(const char *string)
 {
+	// 按键可能先于到期后的第一帧，不漏掉重试的首位。
+	if (PasswordClass.trigger_mode == INPUT_UNLOCK && password_delay_active())
+		update_delay_countdown();
 	if (password_delay_active())
 	{
 		LOG_WHITE("In password delay mode, input disabled\n");

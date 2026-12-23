@@ -114,7 +114,7 @@ static void system_set_reset_font_display(void)
 	text floor_set;
 
 	gui_erase(&pos, 0x00);
-	text_init(&floor_set, &pos, 20);
+	text_init(&floor_set, &pos, language_get() == language_persian ? 22 : 20);
 	floor_set.align = LEFT_TOP;
 	text_display(&floor_set, font_str(STR_SYSTEM_SET_RESET));
 }
@@ -187,7 +187,7 @@ static void system_set_dialog_box_init(void)
 	icon_init(&box, &box_pos, &box_res);
 
 	position text1_pos = {{130, 80}, {220, 30}};
-	text_init(&font.text1, &text1_pos, 20);
+	text_init(&font.text1, &text1_pos, language_get() == language_persian ? 22 : 20);
 	font.string1 = font_str(STR_SYSTEM_SET_RESET);
 
 	position text2_pos = {{152, 140}, {40, 30}};

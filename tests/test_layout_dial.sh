@@ -16,6 +16,6 @@ for diag in 0 1; do
         "$app/system/layout/layout_standby.c" "$app/system/layout/layout_settings.c" \
         "$app/system/layout/layout_time_set.c" "$app/system/layout/language.c" \
         -ffunction-sections -fdata-sections -Wl,--gc-sections,--wrap=date_set \
-        "$app/system/layout/layout_base.c" "$tests/test_layout_dial.c" -o "$bin"
+        "$app/system/layout/layout_base.c" "$app/os_lib/os_standby.c" "$tests/test_layout_dial.c" -o "$bin"
     "$bin"
 done

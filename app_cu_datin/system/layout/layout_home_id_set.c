@@ -46,70 +46,6 @@ static void OUT_font_display(void)
 	text_display(&system_set, num_str);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : home_id_set_m1_font_display
- * 功能说明 : 显示房号设置M1输入框的标题文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 定位在(24,59)，字体大小20
- *********************************************************************************************************/
-static void home_id_set_m1_font_display(void)
-{
-	position pos = {{24, 59}, {92, 50}};
-	text m1_text;
-
-	text_init(&m1_text, &pos, 20);
-	text_display(&m1_text, font_str(STR_HOME_ID_SET_M1));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : home_id_set_m2_font_display
- * 功能说明 : 显示房号设置M2输入框的标题文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 定位在(140,59)，字体大小20
- *********************************************************************************************************/
-static void home_id_set_m2_font_display(void)
-{
-	position pos = {{140, 59}, {92, 50}};
-	text m2_text;
-
-	text_init(&m2_text, &pos, 20);
-	text_display(&m2_text, font_str(STR_HOME_ID_SET_M2));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : home_id_set_m3_font_display
- * 功能说明 : 显示房号设置M3输入框的标题文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 定位在(256,59)，字体大小20
- *********************************************************************************************************/
-static void home_id_set_m3_font_display(void)
-{
-	position pos = {{256, 59}, {92, 50}};
-	text m3_text;
-
-	text_init(&m3_text, &pos, 20);
-	text_display(&m3_text, font_str(STR_HOME_ID_SET_M3));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : home_id_set_m4_font_display
- * 功能说明 : 显示房号设置M4输入框的标题文字
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 定位在(372,59)，字体大小20
- *********************************************************************************************************/
-static void home_id_set_m4_font_display(void)
-{
-	position pos = {{372, 59}, {92, 50}};
-	text m4_text;
-
-	text_init(&m4_text, &pos, 20);
-	text_display(&m4_text, font_str(STR_HOME_ID_SET_M4));
-}
-
 static const position prompt_area = {{380, 15}, {92, 40}};
 static const position limit_popup_area = {{0, 151}, {480, 84}};
 static const position limit_text_area = {{16, 168}, {448, 50}};
@@ -172,15 +108,23 @@ static void home_id_set_prompt(SET_HOME_ID_STATUS result)
  * 功能说明 : 批量显示所有房号设置输入框的标题文字
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 依次调用M1-M4的标题显示函数
+ * 备    注 : 标题与对应房号框共用横坐标和宽度
  *********************************************************************************************************/
 static void home_id_set_font_display(void)
 {
 	OUT_font_display();
-	home_id_set_m1_font_display();
-	home_id_set_m2_font_display();
-	home_id_set_m3_font_display();
-	home_id_set_m4_font_display();
+	// 控件在启动时创建；每次进页按当前语言刷新四路标题和房号字号。
+	bool persian = language_get() == language_persian;
+	for (int i = 0; i < HOME_ID_SET_TOTAL_DIALOG_BOX; ++i)
+	{
+		position pos = HomeIdSetFocusPos[i];
+		pos.point.y = 59;
+		pos.vector.height = 50;
+		text title;
+		text_init(&title, &pos, persian ? 24 : 20);
+		text_display(&title, font_str(STR_HOME_ID_SET_M1 + i));
+		HomeIdSetClass.dialog_box[i]->font.text1.font_size = persian ? 30 : 22;
+	}
 }
 static void home_id_set_icon_display(void)
 {
@@ -695,14 +639,15 @@ static void home_id_confirm_edit(bool accepted)
 		home_id_write_start();
 }
 
+// ↑ 按通道编号递增（与 OK 同向），↓ 递减；写后回读也沿用本次方向。
 static void home_id_set_key_up_up(void)
 {
-	home_id_navigate(true);
+	home_id_navigate(false);
 }
 
 static void home_id_set_key_down_up(void)
 {
-	home_id_navigate(false);
+	home_id_navigate(true);
 }
 
 static void home_id_set_key_star_up(void)

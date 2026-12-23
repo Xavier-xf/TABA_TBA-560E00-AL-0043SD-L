@@ -17,6 +17,7 @@ static enum language current = language_persian;
 static unsigned int screen[64][1024];
 static FT_ULong glyphs[256];
 static int count, fallback_count;
+static int only_glyph;
 static position box;
 
 enum language language_get(void) { return current; }
@@ -46,6 +47,9 @@ FT_Error __wrap_FT_Load_Char(FT_Face face, FT_ULong ch, FT_Int32 flags)
     }
     FT_Error error = __real_FT_Load_Char(face, ch, flags);
     assert(!error);
+    /* Hide ink only: keep the shaped glyphs, advances and alignment identical. */
+    if (only_glyph && count != only_glyph)
+        face->glyph->bitmap.rows = 0;
     return error;
 }
 
@@ -64,15 +68,67 @@ static void render(const char *str, int width, int size)
     assert(0 && "no rendered pixels");
 }
 
+static void check_persian_forms(void)
+{
+    /* FreeType receives the shaped characters in screen order, left to right. */
+    render(font_str(STR_SYSTEM_SET_LANG), 62, 18); /* فارسی */
+    assert(count == 5 && glyphs[0] == 0xFBFD && glyphs[1] == 0xFEB3);
+    render("ورودی", 155, 20); /* DAL cannot join to the following YEH. */
+    assert(count == 5 && glyphs[0] == 0xFBFC);
+
+    static const struct {
+        const char *alone, *after_beh;
+        FT_ULong isolated, final;
+    } forms[] = {
+        {"پ", "بپ", 0xFB56, 0xFB57},
+        {"چ", "بچ", 0xFB7A, 0xFB7B},
+        {"ژ", "بژ", 0xFB8A, 0xFB8B},
+        {"ک", "بک", 0xFB8E, 0xFB8F},
+        {"گ", "بگ", 0xFB92, 0xFB93},
+        {"ی", "بی", 0xFBFC, 0xFBFD},
+    };
+    for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
+        render(forms[i].alone, 80, 22);
+        assert(count == 1 && glyphs[0] == forms[i].isolated);
+        render(forms[i].after_beh, 80, 22);
+        assert(count == 2 && glyphs[0] == forms[i].final && glyphs[1] == 0xFE91);
+    }
+
+    /* JEH joins to the preceding BEH only, never to the following one. */
+    render("ژب", 80, 22);
+    assert(count == 2 && glyphs[0] == 0xFE8F && glyphs[1] == 0xFB8A);
+    render("بژب", 80, 22);
+    assert(count == 3 && glyphs[0] == 0xFE8F && glyphs[1] == 0xFB8B && glyphs[2] == 0xFE91);
+}
+
+static void check_joined_strokes(const char *word, int size)
+{
+    unsigned char joined[40][155];
+    render(word, 155, size);
+    int glyph_count = count;
+    for (int y = 0; y < 40; ++y)
+        for (int x = 0; x < 155; ++x)
+            joined[y][x] = screen[y][x] >> 24;
+
+    /* No stroke may become fainter when its neighbours are drawn. */
+    for (only_glyph = 1; only_glyph <= glyph_count; ++only_glyph) {
+        render(word, 155, size);
+        for (int y = 0; y < 40; ++y)
+            for (int x = 0; x < 155; ++x)
+                assert((screen[y][x] >> 24) <= joined[y][x]);
+    }
+    only_glyph = 0;
+}
+
 static void card_hints(void)
 {
     render(font_str(STR_RFID_UNIT_NO), 93, 17);
     render(font_str(STR_RFID_CLEAR), 124, 17);
     render(font_str(STR_RFID_DELETE_ALL), 101, 17);
-    render(font_str(STR_RFID_SELECT), 93, 17);
-    render(font_str(STR_RFID_CONFIRM), 104, 17);
-    render(font_str(STR_RFID_CANCEL), 101, 17);
-    render(font_str(STR_RFID_ALL), 330, 21);
+    render(font_str(STR_RFID_SELECT), 93, 26);
+    render(font_str(STR_RFID_CONFIRM), 104, 26);
+    render(font_str(STR_RFID_CANCEL), 101, 26);
+    render(font_str(STR_RFID_ALL), 296, 20);
 }
 
 int main(int argc, char **argv)
@@ -88,8 +144,12 @@ int main(int argc, char **argv)
     fclose(fp);
 
     font_file_load(&persian);
+    check_persian_forms();
+    check_joined_strokes("فارسی", 18);
+    check_joined_strokes("تنظیمات", 20);
     card_hints();
     assert(!strcmp(font_str(STR_COMMON_YES), "بله") && !strcmp(font_str(STR_COMMON_NO), "خیر"));
+    assert(!strcmp(font_str(STR_SET_CONFIGURE_UNIT_ADDR), "خروجی"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_TAG), "تگ / کارت"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_WAIT_DELETE), "در حال حذف"));
     render(font_str(STR_BRANCH_ONLINE), 184, 22);
@@ -129,6 +189,15 @@ int main(int argc, char **argv)
     render(font_str(STR_HOME_ID_OUT_ID), 116, 24);
     render("128", 46, 24);
     render(font_str(STR_HOME_ID_SET_LIMIT), 448, 20);
+    assert(!strcmp(font_str(STR_DIAL_STAR_CLEAR), "برای تصحیح فشار دهید"));
+    render(font_str(STR_DIAL_STAR_CLEAR), 338, 26);
+    render(font_str(STR_SYSTEM_SET_RESET), 210, 22);
+    render(font_str(STR_HOME_ID_SET_M2), 92, 24);
+    render(font_str(STR_HOME_ID_SET_M3), 92, 24);
+    render("2 3 2 3", 92, 30);
+    assert(glyphs[0] == 0x6f2 && glyphs[2] == 0x6f3 && glyphs[4] == 0x6f2 && glyphs[6] == 0x6f3);
+    render("3099", 92, 30);
+    assert(glyphs[0] == 0x6f3 && glyphs[1] == 0x6f0 && glyphs[2] == 0x6f9 && glyphs[3] == 0x6f9);
     render("تابا الکترونیک", 480, 24);
     for (int i = 0; i < STR_TOTAL; i++) {
         char text[256];
@@ -149,6 +218,6 @@ int main(int argc, char **argv)
     render(font_str(STR_CALLING_UNAVAILABLE), 310, 36);
     render(font_str(STR_CALLING_BACK), 90, 24);
     free(rom_base_addres);
-    printf("PASS: %d Persian strings, ligatures, ROM fallback, digits and English switch\n", STR_TOTAL);
+    printf("PASS: %d Persian strings, contextual forms, joined strokes, ligatures, ROM fallback, digits and English switch\n", STR_TOTAL);
     return 0;
 }

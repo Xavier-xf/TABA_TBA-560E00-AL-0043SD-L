@@ -135,7 +135,7 @@ static void restoringFactoryDisplay(void)
 
     // 2. 初始化并显示文本
     text fac_text;
-    text_init(&fac_text, &pos, 20);
+    text_init(&fac_text, &pos, language_get() == language_persian ? 22 : 20);
     fac_text.align = CENTER_MIDDLE;
 
     // 显示带百分比的文本

@@ -213,16 +213,11 @@ static void dial_star_font_display(void)
 {
 	position pos = {{180, 162}, {133, 31}};
 	text star_corre;
-	if (language_get() == language_english)
+	if (language_get() == language_persian)
 	{
-		pos.point.x = 180;
-		pos.point.y = 162;
-	}
-	else if (language_get() == language_persian)
-	{
-		pos.point.x = 310;
-		pos.point.y = 162;
-		pos.vector.width = 70;
+		// 波斯语整句一次排版，右端与管理员行对齐，避免重复绘制动词。
+		pos.point.x = 42;
+		pos.vector.width = 338;
 	}
 	text_init(&star_corre, &pos, 26);
 	star_corre.align = RIGHT_MIDDLE;
@@ -262,13 +257,13 @@ static void unit_font_display(void)
 }
 
 /*********************************************************************************************************
- * 函 数 名 : dial_font_display
+ * 函 数 名 : dial_instructions_display
  * 功能说明 : 拨号界面所有文字提示显示的入口函数
  * 形    参 : 无
  * 返 回 值 : 无
  * 备    注 : 按布局顺序显示各类提示文字和分隔线
  *********************************************************************************************************/
-static void dial_font_display(void)
+static void dial_instructions_display(void)
 {
 	unsigned char language = language_get();
 
@@ -285,7 +280,6 @@ static void dial_font_display(void)
 	{
 		press_font_display(290, 50);
 		press_font_display(115, 106);
-		press_font_display(219, 162);
 	}
 
 	/* 显示分隔线 */
@@ -295,7 +289,51 @@ static void dial_font_display(void)
 	/* 显示功能提示文字 */
 	call_guard_font_display();
 	dial_star_font_display();
+}
+
+static void dial_font_display(void)
+{
+	dial_instructions_display();
 	unit_font_display();
+}
+
+static bool dial_limit_visible;
+static unsigned int dial_limit_since;
+
+// 输入和拨号共用检查；按已输入的位数计算，不能把旧呼叫留下的尾数算进去。
+static bool dial_check_limit(void)
+{
+	unsigned int unit = 0;
+	int digits = DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index;
+	for (int i = 0; i < digits; ++i)
+		unit = unit * 10 + DialClass.home_id[i];
+	if (unit < UNIT_NUMBER_LIMIT)
+		return true; // 全零仍呼叫管理员
+
+	// 只覆盖 X 提示行，保留底部号码，用户可直接退格。
+	position pos = {{0, 151}, {480, 54}};
+	text prompt;
+	text_init(&prompt, &pos, 20);
+	prompt.erase = true;
+	prompt.bg_color = 0xff003f70;
+	prompt.font_color = 0xfffed606;
+	text_display(&prompt, font_str(STR_HOME_ID_SET_LIMIT));
+	dial_limit_visible = true;
+	dial_limit_since = os_get_ms();
+	return false;
+}
+
+static void dial_limit_close(void)
+{
+	dial_limit_visible = false;
+	dial_icon_display();
+	dial_instructions_display();
+}
+
+static void layout_dial_timer(void)
+{
+	if (dial_limit_visible && (unsigned int)os_get_ms() - dial_limit_since >= 1500)
+		dial_limit_close();
 }
 
 /*********************************************************************************************************
@@ -427,6 +465,8 @@ static void dial_input_sub_number(void)
 		return;
 	}
 
+	if (dial_limit_visible)
+		dial_limit_close();
 	cursor->index--;
 	DialClass.home_id[cursor->index] = 0;
 	dial_number_dialog_box_font_change();
@@ -455,6 +495,8 @@ void dial_input_add_number(unsigned char number)
 	cursor->index++;
 	dial_number_dialog_box_font_change();
 	dial_input_number_display();
+	if (cursor->index == sizeof(DialClass.home_id))
+		dial_check_limit();
 }
 
 /*********************************************************************************************************
@@ -735,17 +777,15 @@ static void dial_home_id_adjust(void)
  * 功能说明 : 通话键(ring)的按键回调函数
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 无输入时呼叫警卫，有输入时呼叫用户；输入为空时直接返回
+ * 备    注 : 空输入不拨号，全零呼叫管理员，超限提示并保留输入
  *********************************************************************************************************/
 static void dial_key_ring_up(void)
 {
-	unsigned long home_id_add;
+	unsigned int home_id_add;
 	unsigned char index = DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index;
 
-	if (index == 0)
-	{
+	if (index == 0 || !dial_check_limit())
 		return;
-	}
 	dial_home_id_adjust();
 	home_id_add = DialClass.home_id[0] +
 				  DialClass.home_id[1] +
@@ -840,6 +880,7 @@ static void layout_dial_enter(void)
  *********************************************************************************************************/
 static void layout_dial_quit(void)
 {
+	dial_limit_visible = false;
 	star_hold.active = pound_hold.active = false;
 	LOG_WHITE(">>> quit layout dial \n\r");
 #if KEY_DIAG
@@ -865,4 +906,4 @@ layout layout_dial = {
 	.init = layout_dial_init,
 	.enter = layout_dial_enter,
 	.quit = layout_dial_quit,
-	.timer = NULL};
+	.timer = layout_dial_timer};
