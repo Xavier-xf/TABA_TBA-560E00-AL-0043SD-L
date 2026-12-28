@@ -18,7 +18,8 @@ static unsigned int screen[64][1024];
 static FT_ULong glyphs[256];
 static int count, fallback_count;
 static int only_glyph;
-static position box;
+static position box, drawn;
+static int colon_left, colon_right;
 
 enum language language_get(void) { return current; }
 long ak_get_os_timestamp(void) { return 0; }
@@ -29,6 +30,7 @@ unsigned char *fb_gui_addres_get(const position *pos, int *stride)
 {
     assert(pos->point.x >= 0 && pos->point.x + pos->vector.width <= box.vector.width);
     assert(pos->point.y >= 0 && pos->point.y + pos->vector.height <= box.vector.height);
+    drawn = *pos;
     *stride = sizeof(screen[0]);
     return (unsigned char *)&screen[pos->point.y][pos->point.x];
 }
@@ -47,25 +49,113 @@ FT_Error __wrap_FT_Load_Char(FT_Face face, FT_ULong ch, FT_Int32 flags)
     }
     FT_Error error = __real_FT_Load_Char(face, ch, flags);
     assert(!error);
+    if (ch == ':') {
+        colon_left = face->glyph->bitmap_left;
+        colon_right = colon_left + face->glyph->bitmap.width;
+    }
     /* Hide ink only: keep the shaped glyphs, advances and alignment identical. */
     if (only_glyph && count != only_glyph)
         face->glyph->bitmap.rows = 0;
     return error;
 }
 
-static void render(const char *str, int width, int size)
+static void render_box(const char *str, int width, int height, int size)
 {
-    box = (position){{0, 0}, {width, 40}};
+    box = (position){{0, 0}, {width, height}};
     font_decodec_info text = {.string = str, .font_color = 0xffffffff, .pos = &box,
                               .align = CENTER_MIDDLE, .font_size = size};
     memset(screen, 0, sizeof(screen));
     count = fallback_count = 0;
+    colon_left = colon_right = 0;
     assert(font_decodec(&text));
-    assert(count > 0);
+    /* ASCII digits are rendered directly from outlines, not through FT_Load_Char. */
+    assert(count || (current == language_english && strspn(str, "0123456789") == strlen(str)));
     for (int y = 0; y < box.vector.height; y++)
         for (int x = 0; x < width; x++)
             if (screen[y][x]) return;
     assert(0 && "no rendered pixels");
+}
+
+static void render(const char *str, int width, int size)
+{
+    render_box(str, width, 40, size);
+}
+
+/* Measure the ink, not the font metrics: the two dots must straddle the text centre. */
+static void check_colon(const char *str, int width, int height, int size)
+{
+    render_box(str, width, height, size);
+    assert(colon_right > colon_left && drawn.vector.width < width);
+    int top[2] = {height, height}, bottom[2] = {-1, -1};
+    int dots = 0, previous = 0, gap = 0;
+    for (int y = 0; y < height; ++y) {
+        int dot = 0;
+        for (int x = 0; x < drawn.vector.width; ++x) {
+            if (!screen[y][drawn.point.x + x]) continue;
+            int colon = x >= colon_left && x < colon_right;
+            if (y < top[colon]) top[colon] = y;
+            bottom[colon] = y;
+            if (colon) dot = 1;
+        }
+        if (dot && !previous) ++dots;
+        if (!dot && dots == 1) ++gap;
+        previous = dot;
+    }
+    assert(dots == 2 && top[0] < top[1] && bottom[0] > bottom[1]);
+    assert(abs(top[0] + bottom[0] - top[1] - bottom[1]) <= 1);
+    /* Leave at least a third of the visible text height clear between the dots. */
+    assert(gap >= (bottom[0] - top[0] + 1) / 3);
+}
+
+static void check_english_digits(void)
+{
+    for (int size = 17; size <= 36; ++size) {
+        render("0123456789", 256, size);
+        assert(drawn.vector.width % 10 == 0);
+        int step = drawn.vector.width / 10;
+        int first = -1, last = -1;
+        for (int d = 0; d < 10; ++d) {
+            int top = 40, bottom = -1, left = step, right = -1;
+            for (int y = 0; y < 40; ++y)
+                for (int x = 0; x < step; ++x) {
+                    if (!screen[y][drawn.point.x + d * step + x]) continue;
+                    if (y < top) top = y;
+                    if (x < left) left = x;
+                    if (x > right) right = x;
+                    bottom = y;
+                }
+            assert(top < bottom && left < right);
+            if (!d) { first = top; last = bottom; }
+            assert(top == first && bottom == last);
+            if (d == 1) {
+                /* The stem must reach the baseline without a horizontal foot. */
+                int x = drawn.point.x + d * step;
+                assert(!memcmp(&screen[(top + bottom) / 2][x], &screen[bottom][x],
+                               step * sizeof(screen[0][0])));
+            }
+            if (d == 8 && size == 25)
+                assert(right - left + 1 <= 13 && bottom - top + 1 >= 19);
+        }
+        check_colon("10:41", 130, 56, size);
+    }
+    check_colon("11:08", 110, 54, 32);
+    check_colon("10:41", 110, 54, 32);
+    check_colon("UNIT:", 95, 39, 32);
+    check_colon("OUT:", 124, 40, 26);
+    check_colon("Guard:", 124, 40, 26);
+    check_colon("OUT:", 70, 40, 24);
+    check_colon("TAG:", 100, 42, 23);
+    check_colon("Unit:", 88, 42, 24);
+    check_colon("Stored cards:", 153, 38, 22);
+    static const struct { const char *value; int width, height, size; } fields[] = {
+        {"2026/12/24", 110, 34, 20}, {"1 8 0 8", 150, 28, 25}, {"128", 46, 40, 24},
+        {"3 0 9 9", 92, 60, 22}, {"0123456789", 231, 40, 28}, {"Calling NO.3099 ...", 310, 50, 36},
+        {"Please wait 60 seconds", 448, 34, 20}, {"Re-enter New 6-Digit Password:", 414, 36, 22}
+    };
+    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
+        render_box(fields[i].value, fields[i].width, fields[i].height, fields[i].size);
+        assert(drawn.vector.width < fields[i].width);
+    }
 }
 
 static void check_persian_forms(void)
@@ -166,6 +256,8 @@ int main(int argc, char **argv)
     assert(count == 2 && glyphs[0] == 0xfefb && glyphs[1] == 0xfefb);
     render("12:34", 132, 22);
     assert(count == 5 && glyphs[0] == 0x6F1 && glyphs[2] == ':' && glyphs[4] == 0x6F4);
+    check_colon("10:41", 110, 54, 32);
+    check_colon("11:08", 110, 54, 32);
     render("1405/10/02", 132, 24);
     assert(count == 10 && glyphs[0] == 0x6F1 && glyphs[3] == 0x6F5 && glyphs[4] == '/' && glyphs[9] == 0x6F2);
     /* Verify digits do not swallow adjacent spaces in Persian prompts and countdowns. */
@@ -207,6 +299,8 @@ int main(int argc, char **argv)
     }
     current = language_english;
     font_file_load(&english);
+    check_english_digits();
+    puts("PASS: uniform 0-9 at 17-36 px, no foot on 1, centred and spaced colons, numeric field widths");
     card_hints();
     assert(!strcmp(font_str(STR_COMMON_YES), "Yes") && !strcmp(font_str(STR_COMMON_NO), "No"));
     assert(!strcmp(font_str(STR_CARD_MANAGE_TAG), "TAG:"));

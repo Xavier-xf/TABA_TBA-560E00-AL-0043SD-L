@@ -2,6 +2,7 @@
 #include "rom.h"
 #include "layout_base.h"
 #include "key_diag.h"
+#include "rtc_sync.h"
 
 /* 输入值按界面上的数字保存。按 OK 校验通过后才写入日期，SDK 的月、日从 0 开始。 */
 static struct ak_date original_date;
@@ -277,6 +278,7 @@ static void layout_time_set_enter(void)
 {
 	LOG_WHITE(">>> enter layout time set \n\r");
 
+	rtc_sync_set_editing(true);
 	TimeSetClass.data_init();
 	KD_STAGE(KD_ICON, TimeSetClass.widget_show.icon());
 	KD_STAGE(KD_FONT, TimeSetClass.widget_show.font());
@@ -284,9 +286,8 @@ static void layout_time_set_enter(void)
 	TimeSetClass.key_register();
 }
 
-static void layout_time_set_quit(void)
+static void time_set_save(void)
 {
-	LOG_WHITE(">>> quit layout time set \n\r");
 	/* 只写入确认过的改动。仅改日期时保留当前时间，仅改时间时保留当前日期。 */
 	const struct ak_date *date = &TimeSetClass.date;
 	bool date_changed = date->year != original_date.year || date->month != original_date.month || date->day != original_date.day;
@@ -321,6 +322,13 @@ static void layout_time_set_quit(void)
 		current.second = 0;
 	}
 	date_set(&current);
+}
+
+static void layout_time_set_quit(void)
+{
+	LOG_WHITE(">>> quit layout time set \n\r");
+	time_set_save();
+	rtc_sync_set_editing(false);
 }
 
 static int *DatePointerArray[TOTAL_TIME_SET_FOCUS] = {

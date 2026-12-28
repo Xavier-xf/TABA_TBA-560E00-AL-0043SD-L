@@ -183,7 +183,7 @@ $(BIN) : $(COBJS) $(CPPOBJS) $(LIB_LEO)
 
 lib:$(LIB_LEO)
 
-ui_lib/font_decodec.o: system/ui/rom.h
+ui_lib/font_decodec.o: system/ui/rom.h system/ui/digit_outlines.h
 
 $(COBJS_LIB) : %.o: %.c
 	$(CC)   $(CFLAGS_LIB)   -c $<   -o  $@

@@ -3,7 +3,9 @@
 #include "layout_base.h"
 #include "ui_api.h"
 #include "rom.h"
-#include "string.h"
+
+/* 底部输入行占背景图以下的 66 像素。 */
+#define DIAL_ROW_CENTER_Y ((ROM_R_IMG_CALL_PAGE_GROUND_PNG_CY + 272) / 2)
 
 /*********************************************************************************************************
  * 函 数 名 : dial_back_ground_display
@@ -229,31 +231,17 @@ static void dial_star_font_display(void)
  * 功能说明 : 显示拨号界面的"单元号"标题文字
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 文字位置(43,224)，尺寸95x39，字体大小32，右中对齐，字体颜色为0xFFF5C612
+ * 备    注 : 按两套字体的实际笔画中心对齐输入框，而不是按文本框中心对齐。
  *********************************************************************************************************/
 static void unit_font_display(void)
 {
-	position pos;
-	text star_corre;
 	bool persian = language_get() == language_persian;
-	if (!persian)
-	{
-		pos.point.x = 43;
-		pos.point.y = 224;
-		pos.vector.height = 39;
-		pos.vector.width = 95;
-	}
-	else
-	{
-		pos.point.x = 335;
-		pos.point.y = 224;
-		pos.vector.height = 39;
-		pos.vector.width = 95;
-	}
-	text_init(&star_corre, &pos, 32);
-	star_corre.align = persian ? LEFT_MIDDLE : RIGHT_MIDDLE;
-	star_corre.font_color = 0xFFF5C612;
-	text_display(&star_corre, font_str(STR_DIAL_UNIT));
+	position pos = {{persian ? 335 : 43, DIAL_ROW_CENTER_Y - (persian ? 20 : 22)}, {95, 39}};
+	text unit;
+	text_init(&unit, &pos, 32);
+	unit.align = persian ? LEFT_MIDDLE : RIGHT_MIDDLE;
+	unit.font_color = 0xFFF5C612;
+	text_display(&unit, font_str(STR_DIAL_UNIT));
 }
 
 /*********************************************************************************************************
@@ -361,7 +349,24 @@ void dial_home_id_init(void)
  *********************************************************************************************************/
 static void dial_dialog_box_display(void)
 {
-	widget_dialog_box_display(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]);
+	STR_WidgetDialogBox *dialog = DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX];
+	unsigned int count = dialog->cursor.index;
+
+	/* 每次先擦除并重画整框，再按当前语言画号码，退格和切换语言不留旧字。 */
+	widget_dialog_box_display(dialog);
+	if (!count || count > sizeof(DialClass.home_id))
+		return;
+
+	/* 控件仅在开机时初始化；切换语言后按当前字库的实际基线对齐。 */
+	dialog->font.text1.offset.y = language_get() == language_persian ? 6 : 0;
+	char number[2 * sizeof(DialClass.home_id)] = {0};
+	for (unsigned int i = 0; i < count; ++i)
+	{
+		if (i)
+			number[2 * i - 1] = ' ';
+		number[2 * i] = '0' + DialClass.home_id[i];
+	}
+	text_display(&dialog->font.text1, number);
 }
 
 /*********************************************************************************************************
@@ -374,77 +379,25 @@ static void dial_dialog_box_display(void)
 static void dial_number_dialog_box_init(void)
 {
 	icon box;
-	static char number_string[10];
 	STR_DialogFont font = {{0}, {0}, {0}, NULL, NULL, NULL};
 	STR_Cursor cursor = {{{0, 0}, {0, 0}}, 0, 0, sizeof(DialClass.home_id) - 1};
 
-	position box_pos = {{156, 220}, {174, 34}};
+	/* PNG 按原图大小绘制，擦除区域必须包含完整边框。 */
+	const int width = ROM_R_IMG_CALL_PAGE_NUMBER_DIALOG_BOX_PNG_CX;
+	const int height = ROM_R_IMG_CALL_PAGE_NUMBER_DIALOG_BOX_PNG_CY;
+	position box_pos = {{155, DIAL_ROW_CENTER_Y - height / 2}, {width, height}};
 	resource box_res = resource_get(ROM_R_IMG_CALL_PAGE_NUMBER_DIALOG_BOX_PNG);
 	icon_init(&box, &box_pos, &box_res);
 
-	position text1_pos = {{168, 222}, {150, 28}};
+	/* 25 px 英文数字的笔画中心在文本框顶端以下约 17 px。 */
+	position text1_pos = {{168, DIAL_ROW_CENTER_Y - 17}, {150, 28}};
 	text_init(&font.text1, &text1_pos, 25);
 	font.text1.align = CENTER_MIDDLE;
-	font.string1 = number_string;
 
 	widget_dialog_box_init(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX],
 						   &box,
 						   &font,
 						   &cursor);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : dial_number_dialog_box_font_change
- * 功能说明 : 根据输入索引更新数字输入对话框的显示内容
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 按输入位数拼接数字字符串，位数从0到4位，数字间用空格分隔
- *********************************************************************************************************/
-static void dial_number_dialog_box_font_change(void)
-{
-	switch (DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index)
-	{
-	case 0:
-		memset(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1, 0, 10);
-		break;
-	case 1:
-		sprintf(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1,
-				"%d",
-				DialClass.home_id[0]);
-		break;
-	case 2:
-		sprintf(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1,
-				"%d %d",
-				DialClass.home_id[0],
-				DialClass.home_id[1]);
-		break;
-	case 3:
-		sprintf(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1,
-				"%d %d %d", DialClass.home_id[0],
-				DialClass.home_id[1],
-				DialClass.home_id[2]);
-		break;
-	case 4:
-		sprintf(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1,
-				"%d %d %d %d",
-				DialClass.home_id[0],
-				DialClass.home_id[1],
-				DialClass.home_id[2],
-				DialClass.home_id[3]);
-		break;
-	}
-}
-
-/*********************************************************************************************************
- * 函 数 名 : dial_input_number_display
- * 功能说明 : 刷新数字输入对话框的显示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 重新显示数字输入对话框，用于输入后更新界面
- *********************************************************************************************************/
-static void dial_input_number_display(void)
-{
-	widget_dialog_box_display(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]);
 }
 
 /*********************************************************************************************************
@@ -469,8 +422,7 @@ static void dial_input_sub_number(void)
 		dial_limit_close();
 	cursor->index--;
 	DialClass.home_id[cursor->index] = 0;
-	dial_number_dialog_box_font_change();
-	dial_input_number_display();
+	dial_dialog_box_display();
 }
 
 /*********************************************************************************************************
@@ -493,8 +445,7 @@ void dial_input_add_number(unsigned char number)
 
 	DialClass.home_id[cursor->index] = number;
 	cursor->index++;
-	dial_number_dialog_box_font_change();
-	dial_input_number_display();
+	dial_dialog_box_display();
 	if (cursor->index == sizeof(DialClass.home_id))
 		dial_check_limit();
 }
@@ -876,7 +827,7 @@ static void layout_dial_enter(void)
  * 功能说明 : 退出拨号布局时的清理操作
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 重置输入框索引为0，清空输入字符串，打印退出日志
+ * 备    注 : 仅重置输入位数，呼叫页仍需读取房号。
  *********************************************************************************************************/
 static void layout_dial_quit(void)
 {
@@ -888,7 +839,6 @@ static void layout_dial_quit(void)
 	key_diag_dial_reset();
 #endif
 	DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index = 0;
-	memset(DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.string1, 0, 10);
 }
 
 STR_WidgetDialogBox DialNumberDialogBox;

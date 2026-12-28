@@ -4,6 +4,7 @@
 #include <string.h>
 #include "layout_base.h"
 #include "key_diag.h"
+#include "rtc_sync.h"
 #if KEY_DIAG
 /* Use a deterministic clock and drain the same ring as the serial reporter. */
 #include <time.h>
@@ -26,6 +27,7 @@ static char last_status[128];
 extern bool standby_timer_check(void);
 static char painted[16], digital_time[6];
 static int clock_paints, password_prompts, saves;
+static bool rtc_paused;
 static int arrow_y, highlight_y, stars, placeholders, status_paints, standby_polls;
 static const layout *page = &layout_dial;
 
@@ -55,6 +57,10 @@ bool text_display(text *t, const char *str)
         ++clock_paints;
     }
     check_bounds(&t->pos);
+    if (page == &layout_dial && !strcmp(str, font_str(STR_DIAL_UNIT))) {
+        assert(t->font_size == 32);
+        assert(t->pos.point.y == (lang == language_english ? 217 : 219));
+    }
     if (page == &layout_dial && !strcmp(str, font_str(STR_HOME_ID_SET_LIMIT))) {
         assert(t->pos.point.y + t->pos.vector.height < 220);
         assert(t->erase && t->bg_color && t->font_color == 0xfffed606);
@@ -90,9 +96,10 @@ bool text_display(text *t, const char *str)
         }
     }
     if (t != &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->font.text1) return true;
+    assert(t->font_size == 25 && t->align == CENTER_MIDDLE);
+    assert(t->pos.point.y + t->offset.y == (lang == language_english ? 222 : 228));
     assert(strlen(str) < sizeof(painted));
-    strcpy(painted, str);  /* Snapshot at draw time, not the mutable widget buffer. */
-    ++paints;
+    strcpy(painted, str);
     return true;
 }
 
@@ -105,8 +112,10 @@ void os_layout_goto(const layout *to)
     if (to == &layout_password) ++password_pages;
     memset(keys, 0, sizeof(keys));
     if (page->quit) page->quit();
+    assert(!rtc_paused);
     page = to;
     if (page->enter) page->enter();
+    assert(rtc_paused == (page == &layout_time_set));
 }
 
 /* Hardware and other pages referenced by the layout, but not under test. */
@@ -124,7 +133,12 @@ bool analog_clock_init(const analog_clock *c) { return true; }
 bool analog_clock_update(void) { return true; }
 bool analog_clock_deinit(void) { return true; }
 int ak_get_localdate(struct ak_date *d) { *d = rtc; return AK_SUCCESS; }
-void __wrap_date_set(struct ak_date *d) { ++saves; rtc = *d; }
+void rtc_sync_set_editing(bool editing)
+{
+    assert(page == &layout_time_set && rtc_paused != editing);
+    rtc_paused = editing;
+}
+void __wrap_date_set(struct ak_date *d) { assert(rtc_paused); ++saves; rtc = *d; }
 void swiping_card_sound_play(void) { ++door_sounds; }
 void warn_sound_play(void) { assert(0); }
 bool password_open_door_pulse(void) { ++door_pulses; return true; }
@@ -176,6 +190,12 @@ bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p, .f
 bool gui_erase(const position *p, unsigned int c)
 {
     check_bounds(p);
+    if (p == &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->box.pos) {
+        assert(c == 0 && p->point.x == 155 && p->point.y == 221);
+        assert(p->vector.width == 176 && p->vector.height == 36);
+        painted[0] = '\0';
+        ++paints;
+    }
     if (page == &layout_password && p->point.y == arrow_y && p->vector.height == 32)
         arrow_y = 0;
     return true;
@@ -316,6 +336,24 @@ static void test_dial_limit(void)
     assert(!strcmp(painted, "1") && !calls);
     tap_x();
     puts("PASS: T32 out-of-range prompt, timeout, X correction, no call and no stale prompt");
+}
+
+static void test_dial_digits(void)
+{
+    for (char c = '0'; c <= '9'; ++c) {
+        char digit[] = {c, 0};
+        type_digits(digit);
+        assert(!strcmp(painted, digit));
+        tap_x();
+        assert(!strcmp(painted, ""));
+    }
+    type_digits("1808");
+    assert(!strcmp(painted, "1 8 0 8"));
+    tap_x();
+    assert(!strcmp(painted, "1 8 0"));
+    os_layout_goto(&layout_dial);
+    assert(!strcmp(painted, ""));
+    puts("PASS: common text path for digits 0-9, 1808, backspace and re-entry");
 }
 
 static void test_call(const char *input, CALL_OBJECT target, const char *room)
@@ -761,6 +799,7 @@ int main(void)
     os_layout_goto(&layout_dial);
     test_time_set();
     test_dial_limit();
+    test_dial_digits();
     test_call("", 0, "0000");
     test_call("0", CALL_GUARD, "0000");
     test_call("3099", CALL_USER, "3099");

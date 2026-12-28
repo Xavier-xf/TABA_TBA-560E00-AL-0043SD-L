@@ -12,6 +12,7 @@
 #include "gpio_api.h"
 #include "uart.h"
 #include "watchdog.h"
+#include "rtc_sync.h"
 #include "key_diag.h"
 
 
@@ -120,6 +121,7 @@ static void system_init(void)
 	iic_touch_key_init();		// 按键板
 	intercom_uart_init();		// 
 	swiping_card_uart_init();	// 刷卡
+	rtc_sync_start();
 	reset_button_init();		// 重置按钮
 
 	if(strcmp(VERSION_STATE, "dev") != 0)

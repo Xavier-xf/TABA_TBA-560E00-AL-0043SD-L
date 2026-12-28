@@ -8,6 +8,8 @@
 #include "string.h"
 #include <wchar.h>
 #include FT_FREETYPE_H
+#include FT_OUTLINE_H
+#include "digit_outlines.h"
 
 
 static int font_file_size = 0;
@@ -102,6 +104,29 @@ static int utf2_unicode(wchar_t* des, int size, const char* str_temp, bool persi
 
 
  
+/* Draw the same ten proportional outlines in fixed-width cells at every UI size.
+ * FreeType's bitmap origin is bottom left. Convert the 1024-unit paths to 26.6
+ * directly in the existing line buffer, without creating a second face or bitmap. */
+static bool draw_digit(FT_Library library, FT_Bitmap *line, unsigned int digit,
+                       FT_Pos left, int baseline, int advance, int height)
+{
+    digit_outline glyph = digit_outlines[digit];
+    FT_Vector points[DIGIT_MAX_POINTS];
+    char tags[DIGIT_MAX_POINTS];
+    FT_Outline path = {
+        .n_contours = glyph.count, .n_points = glyph.ends[glyph.count - 1] + 1,
+        .contours = glyph.ends, .points = points, .tags = tags,
+        .flags = FT_OUTLINE_REVERSE_FILL
+    };
+    FT_Pos bottom = ((int)line->rows - baseline) * 64;
+    for (int k = 0; k < path.n_points; ++k) {
+        points[k].x = left + (glyph.points[k].x * advance + 8) / 16;
+        points[k].y = bottom + (glyph.points[k].y * height + 8) / 16;
+        tags[k] = glyph.points[k].tag;
+    }
+    return FT_Outline_Get_Bitmap(library, &path, line) == 0;
+}
+
 extern wchar_t* convertArabic(wchar_t* normal,wchar_t* conver_str);
 bool font_decodec(font_decodec_info* info)
 	//(const char* string, unsigned int font_color , const position* res_pos, const point* offset, align align,int font_size)
@@ -180,11 +205,28 @@ bool font_decodec(font_decodec_info* info)
 	}
 	memset(buffer, 0, image_width*image_height);
 
-    FT_Int  n,i, j, p, q,x_max,y_max,x_base,y_base;
+    FT_Int n, i, j, p, q, x_max, x_base, y_base;
 	FT_Vector pen = {0,0};
 
+    FT_Bitmap line = {
+        .buffer = buffer, .rows = image_height, .width = image_width, .pitch = image_width,
+        .pixel_mode = FT_PIXEL_MODE_GRAY, .num_grays = 256
+    };
+    /* Preserve the original digit advance; use one visible height and baseline for 0-9. */
+    int advance = (info->font_size * 555 + 500) / 1000;
+    int digit_height = (info->font_size * 74 + 50) / 100;
     int width = 0;
-    for( n = 0 ; n < unicode_num;n++){
+    for (n = 0; n < unicode_num; ++n) {
+        wchar_t ch = unicode_str[n];
+        /* Persian digits have already been converted to U+06F0..U+06F9. */
+        if (ch >= '0' && ch <= '9' &&
+            draw_digit(library, &line, ch - '0', pen.x, ascender, advance, digit_height)) {
+            pen.x += advance * 64;
+            int end = pen.x >> 6;
+            if (end > width)
+                width = end < image_width ? end : image_width;
+            continue;
+        }
         FT_Face glyph_face = face;
         if (persian && !FT_Get_Char_Index(face, unicode_str[n])) {
             // Load the other ROM font once, only for missing glyphs such as the OK key.
@@ -208,25 +250,37 @@ bool font_decodec(font_decodec_info* info)
         FT_GlyphSlot slot = glyph_face->glyph;
         x_base = slot->bitmap_left;
         y_base = ascender - slot->bitmap_top;
+        int rows = slot->bitmap.rows;
+        int dot_shift = 0;
+        if (ch == ':') {
+            int reference = persian ? (info->font_size * 55 + 50) / 100 : digit_height;
+            /* Keep the baseline of Persian words; centre time separators on digits. */
+            if (!persian || (n && unicode_str[n - 1] >= 0x06F0 && unicode_str[n - 1] <= 0x06F9))
+                y_base = ascender - (reference + rows) / 2;
+
+            /* Aim for 5/8 of the digit height, moving both dots equally without scaling them. */
+            int target = reference * 5 / 8;
+            if (target > rows)
+                dot_shift = (target - rows + 1) / 2;
+        }
         x_max = x_base + slot->bitmap.width;
-        y_max = y_base + slot->bitmap.rows;
         if (x_max > width)
             width = x_max < image_width ? x_max : image_width;
-        for ( i = x_base, p = 0; i < x_max; i++, p++ )
-        {
-            for ( j = y_base, q = 0; j < y_max; j++, q++ )
-            {
-                if (i < 0 || j < 0 || i >= image_width || j >= image_height)
-                {
+        for (q = 0; q < rows; ++q) {
+            int row = y_base + q;
+            if (dot_shift)
+                row += q < rows / 2 ? -dot_shift : dot_shift;
+            if (row < 0 || row >= image_height)
+                continue;
+            for (i = x_base, p = 0; i < x_max; ++i, ++p) {
+                if (i < 0 || i >= image_width)
                     continue;
-                }
                 // Overlapping Persian glyphs must not erase or thin the preceding stroke.
-                unsigned char *pixel = &buffer[j * image_width + i];
+                unsigned char *pixel = &buffer[row * image_width + i];
                 unsigned char coverage = slot->bitmap.buffer[q * slot->bitmap.pitch + p];
                 if (!persian || coverage > *pixel)
                     *pixel = coverage;
             }
-            
         }
         pen.x += slot->advance.x;
         pen.y += slot->advance.y;
