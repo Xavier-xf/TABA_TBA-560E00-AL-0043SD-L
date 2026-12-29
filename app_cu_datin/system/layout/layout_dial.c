@@ -318,10 +318,17 @@ static void dial_limit_close(void)
 	dial_instructions_display();
 }
 
-static void layout_dial_timer(void)
+static void dial_redraw(void)
 {
-	if (dial_limit_visible && (unsigned int)os_get_ms() - dial_limit_since >= 1500)
-		dial_limit_close();
+	KD_STAGE(KD_ICON, DialClass.widget_show.icon());
+	KD_STAGE(KD_WIDGET, DialClass.widget_show.dialog_box());
+	KD_STAGE(KD_FONT, DialClass.widget_show.font());
+}
+
+static void dial_digit_down(unsigned char number)
+{
+	monitor_overlay_hide(dial_redraw);
+	dial_input_add_number(number);
 }
 
 /*********************************************************************************************************
@@ -459,7 +466,7 @@ void dial_input_add_number(unsigned char number)
  *********************************************************************************************************/
 static void dial_key0_up(void)
 {
-	dial_input_add_number(0);
+	dial_digit_down(0);
 }
 
 /*********************************************************************************************************
@@ -471,7 +478,7 @@ static void dial_key0_up(void)
  *********************************************************************************************************/
 static void dial_key1_up(void)
 {
-	dial_input_add_number(1);
+	dial_digit_down(1);
 }
 
 /*********************************************************************************************************
@@ -483,7 +490,7 @@ static void dial_key1_up(void)
  *********************************************************************************************************/
 static void dial_key2_up(void)
 {
-	dial_input_add_number(2);
+	dial_digit_down(2);
 }
 
 /*********************************************************************************************************
@@ -495,7 +502,7 @@ static void dial_key2_up(void)
  *********************************************************************************************************/
 static void dial_key3_up(void)
 {
-	dial_input_add_number(3);
+	dial_digit_down(3);
 }
 
 /*********************************************************************************************************
@@ -507,7 +514,7 @@ static void dial_key3_up(void)
  *********************************************************************************************************/
 static void dial_key4_up(void)
 {
-	dial_input_add_number(4);
+	dial_digit_down(4);
 }
 
 /*********************************************************************************************************
@@ -519,7 +526,7 @@ static void dial_key4_up(void)
  *********************************************************************************************************/
 static void dial_key5_up(void)
 {
-	dial_input_add_number(5);
+	dial_digit_down(5);
 }
 
 /*********************************************************************************************************
@@ -531,7 +538,7 @@ static void dial_key5_up(void)
  *********************************************************************************************************/
 static void dial_key6_up(void)
 {
-	dial_input_add_number(6);
+	dial_digit_down(6);
 }
 
 /*********************************************************************************************************
@@ -543,7 +550,7 @@ static void dial_key6_up(void)
  *********************************************************************************************************/
 static void dial_key7_up(void)
 {
-	dial_input_add_number(7);
+	dial_digit_down(7);
 }
 
 /*********************************************************************************************************
@@ -555,7 +562,7 @@ static void dial_key7_up(void)
  *********************************************************************************************************/
 static void dial_key8_up(void)
 {
-	dial_input_add_number(8);
+	dial_digit_down(8);
 }
 
 /*********************************************************************************************************
@@ -567,7 +574,7 @@ static void dial_key8_up(void)
  *********************************************************************************************************/
 static void dial_key9_up(void)
 {
-	dial_input_add_number(9);
+	dial_digit_down(9);
 }
 
 /* Each shortcut needs a matching DOWN on this page, even after a page change. */
@@ -580,6 +587,15 @@ struct dial_hold {
 };
 static struct dial_hold star_hold, pound_hold;
 static bool star_started_empty;
+
+static void layout_dial_timer(void)
+{
+	if (dial_limit_visible && (unsigned int)os_get_ms() - dial_limit_since >= 1500)
+		dial_limit_close();
+	if (!dial_limit_visible && !star_hold.active && !pound_hold.active &&
+		DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index == 0)
+		monitor_overlay_poll(dial_redraw);
+}
 
 static void dial_hold_begin(struct dial_hold *hold)
 {
@@ -625,6 +641,12 @@ static void dial_hold_check(struct dial_hold *hold, PASSWORD_TRIGGER_MODE mode, 
 static void dial_key_star_down(void)
 {
 	dial_hold_begin(&star_hold);
+	if (monitor_overlay_hide(dial_redraw))
+	{
+		// 短按只收起提示；本次若继续长按，仍可进入密码页。
+		star_started_empty = false;
+		return;
+	}
 	/* 删除最后一位时，本次松手仍停留在拨号页。 */
 	star_started_empty = DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->cursor.index == 0;
 	dial_input_sub_number();
@@ -667,6 +689,7 @@ static void dial_key_star_long(void)
  *********************************************************************************************************/
 static void dial_key_pound_down(void)
 {
+	monitor_overlay_hide(dial_redraw);
 	dial_hold_begin(&pound_hold);
 }
 
@@ -814,9 +837,7 @@ static void layout_dial_enter(void)
 	LOG_WHITE(">>> enter layout dial \n\r");
 	LOG_BLUE("language is %d \n", language_get());
 
-	KD_STAGE(KD_ICON, DialClass.widget_show.icon());
-	KD_STAGE(KD_WIDGET, DialClass.widget_show.dialog_box());
-	KD_STAGE(KD_FONT, DialClass.widget_show.font());
+	dial_redraw();
 	DialClass.key_register();
 
 	standby_timer_open(60000, goto_layout_standby);
@@ -831,6 +852,7 @@ static void layout_dial_enter(void)
  *********************************************************************************************************/
 static void layout_dial_quit(void)
 {
+	monitor_overlay_hide(NULL);
 	dial_limit_visible = false;
 	star_hold.active = pound_hold.active = false;
 	LOG_WHITE(">>> quit layout dial \n\r");

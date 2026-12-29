@@ -184,7 +184,13 @@ static void test_monitor_busy(void)
 {
     testing_monitor = true;
     monitor_event(CMD_MONITOR_START);
+    receive((unsigned char[]){CMD_START, 7, CMD_MONITOR_START, 2, 5, 0, 10,
+                              7 + CMD_MONITOR_START + 2 + 5 + 10, CMD_END}, 9);
     enter(3);
+    /* A partial departure between B6 and B7 must not advance, abort or retry the read. */
+    receive((unsigned char[]){CMD_START, 7, CMD_MONITOR_LEAVE, 2, 5, 0, 10,
+                              7 + CMD_MONITOR_LEAVE + 2 + 5 + 10, CMD_END}, 9);
+    assert(Intercom.status == INT_TALK && !monitor_queries && reads == 1 && channel == 1 && !beats);
     read_four(9, 10, 11, 12);
     now += 12000;
     intercom_event_detect();

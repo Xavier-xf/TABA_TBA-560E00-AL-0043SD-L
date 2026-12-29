@@ -26,7 +26,10 @@ static int paints, calls, limit_prompts, x_labels, door_pulses, door_sounds;
 static char last_status[128];
 extern bool standby_timer_check(void);
 static char painted[16], digital_time[6];
-static int clock_paints, password_prompts, saves;
+static int clock_paints, password_prompts, saves, monitoring_titles, leave_prompts;
+static int active_labels;
+static char active_value[4];
+static MONITOR_VIEW monitor_view;
 static bool rtc_paused;
 static int arrow_y, highlight_y, stars, placeholders, status_paints, standby_polls;
 static const layout *page = &layout_dial;
@@ -51,6 +54,20 @@ bool key_touch_handle_register(KEY_INDEX k, KEY_STATE s, void (*f)(void))
 
 bool text_display(text *t, const char *str)
 {
+    if (!strcmp(str, font_str(STR_MONITORING))) {
+        assert((page == &layout_dial || page == &layout_standby) && t->align == CENTER_MIDDLE);
+        ++monitoring_titles;
+    }
+    if (!strcmp(str, "Unit 96 left")) ++leave_prompts;
+    if (!strcmp(str, font_str(STR_ACTIVE_DEVICES))) {
+        assert(page == &layout_dial || page == &layout_standby);
+        assert(t->align == RIGHT_MIDDLE && t->pos.point.x == 250 && t->pos.point.y == 8);
+        ++active_labels;
+    }
+    if (t->font_color == 0xff7affff) {
+        assert(t->align == CENTER_MIDDLE && strlen(str) < sizeof active_value);
+        strcpy(active_value, str);
+    }
     if (t->pos.point.x == 364 && t->pos.point.y == 8) {
         assert(t->erase && strlen(str) == 5);
         strcpy(digital_time, str);
@@ -119,8 +136,10 @@ void os_layout_goto(const layout *to)
 }
 
 /* Hardware and other pages referenced by the layout, but not under test. */
-STR_CallingClass CallingClass;
-layout layout_calling, layout_system_set, layout_card_manage, layout_OutPUT;
+layout layout_system_set, layout_card_manage, layout_OutPUT;
+MONITOR_VIEW intercom_monitor_poll(bool show) { return monitor_view; }
+CALL_STATUS intercom_call_poll(void) { assert(0); return CALL_IDLE; }
+void intercom_call_cancel(void) { assert(0); }
 STR_SystemSetClass SystemSetClass;
 STR_IntercomClass Intercom;
 static long clock_ms;
@@ -190,6 +209,8 @@ bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p, .f
 bool gui_erase(const position *p, unsigned int c)
 {
     check_bounds(p);
+    if (!c && (p->vector.height == 272 || (p->point.y == 8 && p->vector.width == 218)))
+        active_value[0] = 0;
     if (p == &DialClass.dialog_box[DIAL_NUMBER_DIALOG_BOX]->box.pos) {
         assert(c == 0 && p->point.x == 155 && p->point.y == 221);
         assert(p->vector.width == 176 && p->vector.height == 36);
@@ -354,6 +375,98 @@ static void test_dial_digits(void)
     os_layout_goto(&layout_dial);
     assert(!strcmp(painted, ""));
     puts("PASS: common text path for digits 0-9, 1808, backspace and re-entry");
+}
+
+static void enter_unlock(void);
+
+static void test_monitor_overlay(void)
+{
+    assert(page == &layout_dial && lang == language_english);
+    int before = calls;
+    Intercom.status = INT_TALK;
+    monitor_view.session = 1;
+    monitor_view.active_devices = 2;
+    page->timer();
+    assert(monitoring_titles == 1 && calls == before);
+    assert(active_labels == 1 && !strcmp(active_value, "2"));
+    monitor_view.left_room = 96;
+    monitor_view.active_devices = 1;
+    page->timer();
+    page->timer();
+    assert(leave_prompts == 1 && active_labels == 2 && !strcmp(active_value, "1"));
+    tap_x(); /* No standby transition on UP and no immediate re-opening. */
+    page->timer();
+    assert(page == &layout_dial && monitoring_titles == 1 && calls == before && !*active_value);
+    monitor_view = (MONITOR_VIEW){.session = 2};
+    page->timer();
+    assert(monitoring_titles == 2);
+    type_digits("98");
+    assert(!strcmp(painted, "9 8"));
+    ++monitor_view.session;
+    page->timer(); /* Existing input is never covered. */
+    assert(monitoring_titles == 2 && calls == before && !strcmp(painted, "9 8"));
+    tap_x(); tap_x();
+    page->timer();
+    assert(monitoring_titles == 3);
+    monitor_view.session = 0;
+    Intercom.status = INT_IDLE;
+    int drawn = paints;
+    page->timer();
+    assert(paints == drawn + 1 && page == &layout_dial && !*painted);
+
+    tap_x();
+    assert(page == &layout_standby);
+    int clocks = clock_paints;
+    monitor_view.session = 4;
+    monitor_view.active_devices = 12;
+    Intercom.status = INT_TALK;
+    page->timer();
+    ++rtc.minute;
+    page->timer();
+    assert(monitoring_titles == 4 && clock_paints == clocks && !strcmp(active_value, "12"));
+    tap_x();
+    page->timer();
+    assert(page == &layout_standby && clock_paints == clocks + 1 && monitoring_titles == 4 && !*active_value);
+    monitor_view.session = 5;
+    page->timer();
+    assert(monitoring_titles == 5);
+    monitor_view.session = 0;
+    page->timer();
+    assert(page == &layout_standby && clock_paints == clocks + 2);
+    monitor_view.session = 6;
+    page->timer();
+    type_digits("1");
+    assert(page == &layout_dial && !strcmp(painted, "1") && calls == before);
+    tap_x();
+    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
+    monitor_view.session = 7;
+    page->timer(); /* Do not steal a hold that started before B4. */
+    assert(monitoring_titles == 6);
+    clock_ms += PASSWORD_HOLD_MS;
+    key(KEY_INDEX_POUND, KEY_STATE_LONG_DOWN);
+    assert(page == &layout_password && PasswordClass.trigger_mode == INPUT_SETTING);
+    page->timer();
+    assert(monitoring_titles == 6 && calls == before);
+    tap_x();
+    assert(page == &layout_dial);
+    page->timer();
+    assert(monitoring_titles == 7);
+    key(KEY_INDEX_GUARD, KEY_STATE_DOWN);
+    assert(calls == before + 1 && CallingClass.call_object == CALL_GUARD);
+    for (int standby = 0; standby <= 1; ++standby) {
+        os_layout_goto(standby ? &layout_standby : &layout_dial);
+        ++monitor_view.session;
+        page->timer();
+        assert(monitoring_titles == 8 + standby);
+        enter_unlock(); /* The same press dismisses the overlay and can still become a long X. */
+        tap_x();
+        assert(page == &layout_dial && Intercom.status == INT_TALK);
+        page->timer();
+        assert(monitoring_titles == 8 + standby && calls == before + 1);
+    }
+    monitor_view = (MONITOR_VIEW){0};
+    Intercom.status = INT_IDLE;
+    puts("PASS: incoming-only monitoring on standby/dial, X, clock restore, first digit, guard and hold");
 }
 
 static void test_call(const char *input, CALL_OBJECT target, const char *room)
@@ -800,6 +913,7 @@ int main(void)
     test_time_set();
     test_dial_limit();
     test_dial_digits();
+    test_monitor_overlay();
     test_call("", 0, "0000");
     test_call("0", CALL_GUARD, "0000");
     test_call("3099", CALL_USER, "3099");

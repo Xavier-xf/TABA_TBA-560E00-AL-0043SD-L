@@ -162,6 +162,14 @@ LDFLAGS				+= -liniparser
 
 
 
+# 仅指定 CLOCK_AGING=1 的联调包启用这块测试板的 Linux 频率补偿。
+CLOCK_AGING ?= 0
+ifeq ($(CLOCK_AGING),1)
+CFLAGS += -DTABA_CLOCK_AGING=1
+else ifneq ($(CLOCK_AGING),0)
+$(error CLOCK_AGING must be 0 or 1)
+endif
+
 all:$(BIN)
 #$(OBJS):%.o :%.c  先用$(OBJS)中的一项，比如foo.o: %.o : %.c  含义为:试着用%.o匹配foo.o。如果成功%就等于foo。如果不成功，  
 # Make就会警告，然后。给foo.o添加依赖文件foo.c(用foo替换了%.c里的%)  
@@ -170,6 +178,10 @@ $(COBJS) : %.o: %.c
 	$(CC)   $(CFLAGS)   -c $<   -o  $@
 $(CPPOBJS) : %.o : %.cpp  
 	$(CPP) $(CPPFLAGS) -c $< -o $@   
+
+# 切换老化开关时，不能复用中断构建留下的调频或版本显示对象。
+.PHONY: force_clock_config
+system/src/rtc_sync.o system/src/user_main.o system/layout/layout_logo.o: force_clock_config
 
 # $@--目标文件，$^--所有的依赖文件，$<--第一个依赖文件。每次$< $@ 代表的值就是列表中的  
 #

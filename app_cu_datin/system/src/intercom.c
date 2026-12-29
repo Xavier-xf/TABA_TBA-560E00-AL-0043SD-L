@@ -27,10 +27,16 @@ static struct
 	uint32_t sent_ms;
 	uint32_t matched_ms;
 	bool monitor_at_start;
-	bool saw_start;
+	unsigned int session; // 此次拨号实际观察到的公共会话，0 表示尚未看到对应的 B4
+	bool identified; // 区分被叫本身没有身份和仅有旁观的旧板没有身份
 } outgoing;
-static bool drain_ack;
-static uint32_t cancelled_ms;
+static struct
+{
+	bool pending;
+	uint32_t cancelled_ms;
+	unsigned int room; // 仅在取消等待 AA 00 的拨号时保留，改号时为 0
+	uint32_t sent_ms;
+} ack_drain;
 static struct ak_timeval monitor_query_start;
 static struct ak_timeval g_monitor_2min_start_time = {0, 0};
 static struct ak_timeval g_heartbeat_send_time = {0, 0};
@@ -90,8 +96,266 @@ static void intercom_amplifier_reopen_cancel(void)
 	g_amplifier_reopen_pending = false;
 }
 
+// B4/B5 兼容无载荷的旧分支器。新板按拨码地址和 M 口定位，序号和实际
+// 房号都要匹配本次 B4 才能报退出；此表只用于展示，不用人数决定关通道。
+#define LEAVE_NOTICE_MS 2000u
+#define LEAVE_NOTICE_MAX 4
+#define LEAVE_NOTICE_TTL_MS (LEAVE_NOTICE_MS * LEAVE_NOTICE_MAX)
+enum { PORT_IDLE, PORT_MONITORING, PORT_CALLED };
+typedef struct
+{
+	uint16_t room;
+	uint8_t token; // 高六位活动序号，低两位 M1～M4
+	uint8_t role;
+	uint32_t ended_dial; // 该口退出前的拨号不能认领新一次主动监控
+} MONITOR_PORT;
+
+// AA 00 和工作脚 B4 顺序不固定。短按 X 再拨时，前一户的 B4 可能还在防抖。
+// 只为迟到的 B4 短存已确认的拨号；一旦关联，身份跟随该口本次活动直到退出。
+#define RECENT_DIALS 32u
+typedef struct
+{
+	unsigned int room;
+	uint32_t serial;
+	uint32_t matched_ms;
+} MONITOR_DIAL;
+static uint32_t dial_serial = 1;
+
+typedef struct
+{
+	uint16_t room; // 退出当时的房号，不随该端口下一帧变化
+	uint8_t address;
+	uint8_t channel;
+	uint32_t left_ms;
+} MONITOR_NOTICE;
+
+static struct
+{
+	unsigned int session;
+	MONITOR_PORT ports[BRANCH_NUMBER_MAX][HOME_ID4];
+	MONITOR_DIAL dials[RECENT_DIALS];
+	unsigned int active_devices;
+	unsigned int called_devices;
+	bool unidentified;
+	MONITOR_NOTICE notices[LEAVE_NOTICE_MAX];
+	unsigned int notice_count;
+	bool showing;
+	uint32_t shown_ms;
+} monitor;
+
+// 同一地址、M 口始终只占一个名额。所有角色变更和 UI 快照都在 intercom_lock 内。
+static void monitor_set_role(MONITOR_PORT *port, unsigned char role)
+{
+	if (port->role == role)
+		return;
+	if (port->role == PORT_IDLE)
+		++monitor.active_devices;
+	if (role == PORT_IDLE)
+		--monitor.active_devices;
+	if (port->role == PORT_CALLED)
+		--monitor.called_devices;
+	if (role == PORT_CALLED)
+		++monitor.called_devices;
+	port->role = role;
+}
+
+static void monitor_dial_confirmed(unsigned int room, uint32_t now)
+{
+	monitor.dials[dial_serial % RECENT_DIALS] = (MONITOR_DIAL){room, dial_serial, now};
+	// B4 先到，或拨号前就在监控。B0 按房号广播，同号的已知工作端口分别转为被叫。
+	for (int board = 0; board < BRANCH_NUMBER_MAX; ++board)
+		for (int i = 0; i < HOME_ID4; ++i)
+		{
+			MONITOR_PORT *port = &monitor.ports[board][i];
+			if (port->role == PORT_MONITORING && port->room == room && port->ended_dial != dial_serial)
+				monitor_set_role(port, PORT_CALLED);
+		}
+}
+
+static bool monitor_was_dialed(unsigned int room, uint32_t ended_dial)
+{
+	uint32_t now = os_get_ms();
+	for (unsigned int i = 0; i < RECENT_DIALS; ++i)
+	{
+		const MONITOR_DIAL *dial = &monitor.dials[i];
+		if (dial->room == room && (!ended_dial || (int32_t)(dial->serial - ended_dial) > 0) &&
+			now - dial->matched_ms < CALL_START_MS)
+			return true;
+	}
+	return false;
+}
+
+static bool monitor_room_active(unsigned int room)
+{
+	for (int board = 0; board < BRANCH_NUMBER_MAX; ++board)
+		for (int i = 0; i < HOME_ID4; ++i)
+		{
+			MONITOR_PORT *port = &monitor.ports[board][i];
+			if (port->role != PORT_IDLE && port->room == room)
+				return true;
+		}
+	return false;
+}
+
+static void monitor_notice_remove(unsigned int i)
+{
+	--monitor.notice_count;
+	if (i < monitor.notice_count)
+		memmove(&monitor.notices[i], &monitor.notices[i + 1], (monitor.notice_count - i) * sizeof(monitor.notices[0]));
+	if (i == 0)
+		monitor.showing = false;
+}
+
+static void monitor_notices_expire(uint32_t now)
+{
+	while (monitor.notice_count &&
+		   (now - monitor.notices[0].left_ms >= LEAVE_NOTICE_TTL_MS ||
+			(monitor.showing && now - monitor.shown_ms >= LEAVE_NOTICE_MS)))
+		monitor_notice_remove(0);
+}
+
+static void monitor_notices_clear(void)
+{
+	monitor.notice_count = 0;
+	monitor.showing = false;
+}
+
+static void monitor_session_close(void)
+{
+	monitor.session = 0;
+	monitor.unidentified = false;
+	ack_drain.room = 0;
+	memset(monitor.dials, 0, sizeof(monitor.dials));
+	// 旧监控可能先结束；尚在等首个 B4 的新拨号不属于刚结束的会话。
+	if (outgoing.status == CALL_MATCHED && !outgoing.session)
+		monitor.dials[dial_serial % RECENT_DIALS] = (MONITOR_DIAL){outgoing.number, dial_serial, outgoing.matched_ms};
+	monitor_notices_clear();
+	// 留下非活动标识拦截丢失 AA 后的 B5 重发；下次 B4 覆盖，不能据旧记录报退出。
+	for (int board = 0; board < BRANCH_NUMBER_MAX; ++board)
+		for (int i = 0; i < HOME_ID4; ++i)
+		{
+			MONITOR_PORT *port = &monitor.ports[board][i];
+			monitor_set_role(port, PORT_IDLE);
+			port->ended_dial = 0;
+		}
+}
+
+static bool monitor_join(unsigned char address, unsigned char token, unsigned int room)
+{
+	static unsigned int serial;
+	if (!monitor.session)
+	{
+		if (++serial == 0)
+			++serial;
+		monitor.session = serial;
+	}
+	if (!room)
+	{
+		monitor.unidentified = true;
+		return true; // 旧 B4：只开公共通道，直到会话结束都不发布部分合计
+	}
+
+	unsigned int channel = token & 3;
+	MONITOR_PORT *port = &monitor.ports[address][channel];
+	if ((port->role != PORT_IDLE || port->ended_dial) && port->token == token && port->room == room)
+		return false; // 同一次 B4 仍须 ACK，不能再次开音视频或重置超时
+	for (int i = (int)monitor.notice_count - 1; i >= 0; --i)
+	{
+		MONITOR_NOTICE *notice = &monitor.notices[i];
+		if (notice->room == room || (notice->address == address && notice->channel == channel))
+			monitor_notice_remove(i);
+	}
+	if (port->role != PORT_IDLE)
+		port->ended_dial = dial_serial; // 漏收 BB 后新活动替换旧活动，不能沿用被叫身份
+	port->room = room;
+	port->token = token;
+	monitor_set_role(port, monitor_was_dialed(room, port->ended_dial) ? PORT_CALLED : PORT_MONITORING);
+	return true;
+}
+
+// 返回是否处理 B5 控制事务。BB 绝不走控制路径。若同板几路同时结束，
+// B5 释放该板的所有记录，只提示帧中明确标识的这一户，不推测丢失的 BB。
+static bool monitor_leave(unsigned char address, unsigned char token, unsigned int room, bool board_idle)
+{
+	if (!room)
+	{
+		monitor.unidentified = true;
+		return board_idle;
+	}
+	unsigned int channel = token & 3;
+	MONITOR_PORT *port = &monitor.ports[address][channel];
+	bool match = port->token == token && port->room == room;
+	if (port->role == PORT_IDLE)
+	{
+		if (!board_idle || match)
+			return false;
+		// 漏收 B4 或迟到的 B5：只查询一次，不据此清除本板其他口的新活动。
+		port->room = room;
+		port->token = token;
+		port->ended_dial = monitor.session ? dial_serial : 0;
+		return true;
+	}
+	if (!match)
+		return false; // 同一 M 口已有新活动，迟到的结束不能打断它
+
+	bool known_peer = false;
+	for (int i = 0; i < HOME_ID4; ++i)
+	{
+		MONITOR_PORT *other = &monitor.ports[address][i];
+		if (other->role == PORT_IDLE)
+			continue;
+		if (!board_idle && other != port)
+		{
+			known_peer = true;
+			continue;
+		}
+		other->ended_dial = dial_serial;
+		monitor_set_role(other, PORT_IDLE);
+	}
+	if (!board_idle)
+	{
+		// BB 说明同板仍有工作口。没看到它的 B4 时，其余板的台数不是总数。
+		if (!known_peer)
+			monitor.unidentified = true;
+		LOG_BLUE(">>> monitor leave OUT=%u M%u room=%u\n\r", address + 1u, channel + 1u, room);
+	}
+	uint32_t now = os_get_ms();
+	monitor_notices_expire(now);
+	// 跨板可设置同一房号；还有已知同号工作时不宣告整户退出。
+	if (!monitor_room_active(room) && monitor.notice_count < LEAVE_NOTICE_MAX)
+		monitor.notices[monitor.notice_count++] = (MONITOR_NOTICE){room, address, channel, now};
+	return board_idle;
+}
+
+MONITOR_VIEW intercom_monitor_poll(bool show_notice)
+{
+	pthread_mutex_lock(&intercom_lock);
+	MONITOR_VIEW view = {
+		.session = monitor.session,
+		.checking = Intercom.status == INT_READ_MONITOR_STATUS,
+		.has_called = monitor.called_devices != 0 ||
+					  (monitor.unidentified && outgoing.status == CALL_ACTIVE && !outgoing.identified),
+		.unidentified = monitor.unidentified,
+		.active_devices = monitor.unidentified ? 0 : monitor.active_devices,
+	};
+	uint32_t now = os_get_ms();
+	monitor_notices_expire(now);
+	if (show_notice && monitor.notice_count && (!view.checking || monitor.showing))
+	{
+		if (!monitor.showing)
+		{
+			monitor.showing = true;
+			monitor.shown_ms = now;
+		}
+		view.left_room = monitor.notices[0].room;
+	}
+	pthread_mutex_unlock(&intercom_lock);
+	return view;
+}
+
 static void intercom_talk_output_close_then_reopen_amp(void)
 {
+	monitor_session_close();
 	camera_led_gpio_control(false);
 	camera_power_gpio_control(false);
 	mic_mute_gpio_control(false);
@@ -118,10 +382,12 @@ static void intercom_amplifier_reopen_check(void)
 }
 
 // AA 00 没有来源和序号。快速退出后留出短暂的旧应答排空时间，不将其作为新呼叫依据。
-static void defer_next_call(void)
+static void defer_next_call(unsigned int room)
 {
-	drain_ack = true;
-	cancelled_ms = os_get_ms();
+	ack_drain.pending = true;
+	ack_drain.cancelled_ms = os_get_ms();
+	ack_drain.room = room;
+	ack_drain.sent_ms = outgoing.sent_ms;
 }
 
 // 按键音只跟随本机呼叫页，不跟随公共监控通道。按键回调不等待串口锁。
@@ -140,35 +406,48 @@ static void call_finish(CALL_STATUS result)
 	outgoing.status = result;
 }
 
-static void intercom_monitor_start_process(void)
+static void call_monitor_started(unsigned int room)
 {
-	Intercom.send_cmd(CMD_ACK, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
-	Intercom.status = INT_TALK;
-	if (outgoing.status == CALL_WAIT_ACK)
-		outgoing.saw_start = true;
-	else if (outgoing.status == CALL_MATCHED || outgoing.status == CALL_END_CHECK)
+	// 无标识的旧板沿用原时序。带房号时，别人的监控不算被叫端工作。
+	if (room && room == outgoing.number)
+		outgoing.identified = true;
+	if (outgoing.status == CALL_END_CHECK)
+		outgoing.status = CALL_ACTIVE;
+	else if (room && room != outgoing.number)
+		return;
+	else if (outgoing.status == CALL_WAIT_ACK)
 	{
-		if (outgoing.status == CALL_MATCHED && !outgoing.monitor_at_start &&
-			(uint32_t)os_get_ms() - outgoing.matched_ms >= CALL_START_MS)
+		if (outgoing.session && outgoing.session != monitor.session)
+			return;
+		outgoing.session = monitor.session;
+	}
+	else if (outgoing.status == CALL_MATCHED)
+	{
+		if (!outgoing.monitor_at_start && (uint32_t)os_get_ms() - outgoing.matched_ms >= CALL_START_MS)
 			call_finish(CALL_UNAVAILABLE);
 		else
+		{
+			outgoing.session = monitor.session;
 			outgoing.status = CALL_ACTIVE;
+		}
 	}
+	if (!outgoing.monitor_at_start && (outgoing.status == CALL_WAIT_ACK || outgoing.status == CALL_ACTIVE))
+		__atomic_store_n(&call_keys_muted, true, __ATOMIC_RELAXED);
+}
+
+static void intercom_monitor_start_process(void)
+{
+	Intercom.status = INT_TALK;
 	intercom_amplifier_reopen_cancel();
 	camera_led_gpio_control(true);
 	camera_power_gpio_control(true);
 	amplifier_gpio_control(true);
 	mic_mute_gpio_control(true);
-
 	ak_get_ostime(&g_monitor_2min_start_time);
-
-	if (!outgoing.monitor_at_start && (outgoing.status == CALL_WAIT_ACK || outgoing.status == CALL_ACTIVE))
-		__atomic_store_n(&call_keys_muted, true, __ATOMIC_RELAXED);
 }
 
 static void intercom_monitor_end_process(void)
 {
-	Intercom.send_cmd(CMD_ACK, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
 	ak_sleep_ms(10);
 	Intercom.send_cmd(CMD_READ_MONITOR_STATUS, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
 	ak_get_ostime(&monitor_query_start);
@@ -177,6 +456,33 @@ static void intercom_monitor_end_process(void)
 		outgoing.status = CALL_END_CHECK;
 
 	__atomic_store_n(&call_keys_muted, false, __ATOMIC_RELAXED);
+}
+
+static void intercom_monitor_frame(unsigned char cmd, unsigned char address, unsigned char token,
+								  unsigned char high, unsigned char low)
+{
+	unsigned int room = address == CMD_NULL ? 0 : high * 100u + low;
+	if (cmd == CMD_MONITOR_LEAVE)
+	{
+		monitor_leave(address, token, room, false);
+		return;
+	}
+
+	// B4、B5（含重发）保留 AA 01。重发不重启业务计时或覆盖正在进行的查询。
+	Intercom.send_cmd(CMD_ACK, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
+	if (cmd == CMD_MONITOR_START && monitor_join(address, token, room))
+	{
+		LOG_BLUE(">>> monitor start room=%u\n\r", room);
+		intercom_business_begin(INTERCOM_BUSINESS_LOCAL_RESPONSE);
+		intercom_monitor_start_process();
+		call_monitor_started(room);
+		intercom_business_finish_delay();
+	}
+	else if (cmd == CMD_MONITOR_END && monitor_leave(address, token, room, true))
+	{
+		LOG_BLUE(">>> monitor end room=%u\n\r", room);
+		intercom_monitor_end_process();
+	}
 }
 
 // B7 只带通道和房号。串口线程收帧，页面定时器取整组结果，禁止逐帧写 UI。
@@ -223,20 +529,32 @@ static void intercom_ack_process(unsigned char data1)
 		home_read_begin_channels();
 		return;
 	}
-	// 仅在当前拨号的应答窗口接受一次。匹配不等于响铃或接听。
 	uint32_t now = os_get_ms();
+	// X 后原有的 300 ms 排空期内还没发新 B0。只补记前一户的显示身份，
+	// 不能推进新呼叫状态、提前发帧或延长原来的 3 秒确认期限。
+	if (ack_drain.pending && ack_drain.room && now - ack_drain.cancelled_ms < ACK_DRAIN_MS &&
+		now - ack_drain.sent_ms < CALL_ACK_MS)
+	{
+		monitor_dial_confirmed(ack_drain.room, now);
+		ack_drain.room = 0;
+		return;
+	}
+	// 仅在当前拨号的应答窗口接受一次。匹配不等于响铃或接听。
 	if (outgoing.status == CALL_WAIT_ACK && now - outgoing.sent_ms < CALL_ACK_MS)
 	{
 		outgoing.matched_ms = now;
 		outgoing.status = CALL_MATCHED;
-		// B4 可能先于 AA 00 到达。已有监控不能单独使呼叫成功。
-		if (outgoing.saw_start && Intercom.status == INT_TALK)
-			outgoing.status = CALL_ACTIVE;
-		else if (outgoing.saw_start && Intercom.status == INT_READ_MONITOR_STATUS)
-			outgoing.status = CALL_END_CHECK;
-		else if (outgoing.saw_start && Intercom.status == INT_IDLE)
-			// 先收到开始和结束，空闲查询也已完成。迟到的确认不应重新等 10 秒。
+		// B4 可能先于 AA 00 到达。上次会话若已结束，迟到的确认不能认领新监控。
+		if (outgoing.session && outgoing.session != monitor.session)
 			call_finish(CALL_FINISHED);
+		else
+		{
+			monitor_dial_confirmed(outgoing.number, now);
+			if (outgoing.session && Intercom.status == INT_TALK)
+				outgoing.status = CALL_ACTIVE;
+			else if (outgoing.session && Intercom.status == INT_READ_MONITOR_STATUS)
+				outgoing.status = CALL_END_CHECK;
+		}
 	}
 }
 
@@ -253,7 +571,7 @@ void intercom_home_read_cancel(void)
 	pthread_mutex_lock(&intercom_lock);
 	if (home_read.waiting_ack)
 	{
-		defer_next_call();
+		defer_next_call(0);
 		if (Intercom.status == INT_SET_HOME_ID)
 			Intercom.status = INT_IDLE;
 	}
@@ -356,6 +674,9 @@ static void intercom_read_monitor_status_process(unsigned char data1)
 	// 串口可能阻塞至查询窗口以外，不能让迟到的 B9 恢复已经结束的监控。
 	if (Intercom.status == INT_READ_MONITOR_STATUS && data1 == 1 && !monitor_query_expired())
 	{
+		// B9 忙却已无已知工作口，说明有未识别的活动，后续也不能显示部分合计。
+		if (!monitor.active_devices)
+			monitor.unidentified = true;
 		Intercom.status = INT_TALK;
 		if (outgoing.status == CALL_END_CHECK)
 			outgoing.status = CALL_ACTIVE;
@@ -474,6 +795,12 @@ static void intercom_heartbeat_check(void)
 	{
 		intercom_bus_busy_release();
 	}
+	// BB 和重复控制帧不占用业务事务，仅让周期心跳错开刚收发的一帧。
+	// 即使持续有流量，也不能一直推迟到分支器的 5 秒离线门限。
+	if (g_intercom_bus_active_started && g_heartbeat_started &&
+		ak_diff_ms_time(&now_time, &g_intercom_bus_active_time) < 20 &&
+		ak_diff_ms_time(&now_time, &g_heartbeat_send_time) < INTERCOM_BUS_BUSY_TIMEOUT_MS)
+		return;
 	if (!g_heartbeat_started ||
 		ak_diff_ms_time(&now_time, &g_heartbeat_send_time) >= INTERCOM_HEARTBEAT_INTERVAL_MS)
 	{
@@ -499,6 +826,9 @@ void intercom_event_detect(void)
 
 	bool received = Intercom.receive_cmd(&cmd, &data1, &data2, &data3, &data4) == 1;
 	pthread_mutex_lock(&intercom_lock);
+	// B4 迟于上次空闲查询窗口时，应先结束旧会话，不能带出旧退出提示。
+	if (received && cmd == CMD_MONITOR_START)
+		monitor_status_check();
 	if (received)
 	{
 		intercom_mark_bus_activity();
@@ -518,14 +848,9 @@ void intercom_event_detect(void)
 			intercom_business_finish_delay();
 			break;
 		case CMD_MONITOR_START:
-			LOG_BLUE(">>> monitor start\n\r");
-			intercom_business_begin(INTERCOM_BUSINESS_LOCAL_RESPONSE);
-			intercom_monitor_start_process();
-			intercom_business_finish_delay();
-			break;
 		case CMD_MONITOR_END:
-			LOG_BLUE(">>> monitor end\n\r");
-			intercom_monitor_end_process();
+		case CMD_MONITOR_LEAVE:
+			intercom_monitor_frame(cmd, data1, data2, data3, data4);
 			break;
 		case CMD_SEND_HOME_ID:
 			LOG_BLUE(">>>read to home id\n\r");
@@ -679,13 +1004,27 @@ static char receive_can_cmd_decode(unsigned char *cmd, unsigned char *data1, uns
 		received += n;
 	}
 	if (buf[length - 1] != CMD_END || (buf[0] == CMD_SEND_HOME_ID && length != 6) ||
-		(buf[0] == CMD_ACK && length != 4))
+		((buf[0] == CMD_UNLOCK_START || buf[0] == CMD_UNLOCK_END) && length != CMD_LENGTH_BASE) ||
+		((buf[0] == CMD_ACK || buf[0] == CMD_SEND_MONITOR_STATUS) && length != 4))
 		return -1;
 	unsigned char check = length;
 	for (int i = 0; i < length - 2; ++i)
 		check += buf[i];
 	if (check != buf[length - 2])
 		return -1;
+
+	if (buf[0] == CMD_MONITOR_START || buf[0] == CMD_MONITOR_END || buf[0] == CMD_MONITOR_LEAVE)
+	{
+		// 旧板 B4/B5 没有数据。新格式必须完整；序号 63 保留，避免 0xff 被编码器省略。
+		if (length == 7)
+		{
+			if (buf[1] >= BRANCH_NUMBER_MAX || buf[2] >= (63u << 2) ||
+				buf[3] > 99 || buf[4] > 99 || (!buf[3] && !buf[4]))
+				return -1;
+		}
+		else if (length != CMD_LENGTH_BASE || buf[0] == CMD_MONITOR_LEAVE)
+			return -1;
+	}
 
 	*cmd = buf[0];
 	unsigned char *data[] = {data1, data2, data3, data4};
@@ -697,12 +1036,16 @@ static char receive_can_cmd_decode(unsigned char *cmd, unsigned char *data1, uns
 static void call_send_if_ready(uint32_t now)
 {
 	// 不打断 B5 后的总线查询，也不把上一笔改号/拨号的迟到回复当成本次回复。
-	if ((drain_ack && now - cancelled_ms < ACK_DRAIN_MS) || Intercom.status == INT_READ_MONITOR_STATUS)
+	if ((ack_drain.pending && now - ack_drain.cancelled_ms < ACK_DRAIN_MS) || Intercom.status == INT_READ_MONITOR_STATUS)
 		return;
-	drain_ack = false;
+	ack_drain.pending = false;
 	unsigned int n = outgoing.number;
 	outgoing.monitor_at_start = Intercom.status == INT_TALK;
-	outgoing.saw_start = false;
+	outgoing.session = outgoing.monitor_at_start && monitor_room_active(n) ? monitor.session : 0;
+	outgoing.identified = outgoing.session != 0;
+	if (++dial_serial == 0)
+		++dial_serial;
+	monitor_notices_clear();
 	outgoing.sent_ms = now;
 	outgoing.status = CALL_WAIT_ACK;
 	if (!outgoing.monitor_at_start)
@@ -779,8 +1122,11 @@ void intercom_call_cancel(void)
 {
 	pthread_mutex_lock(&intercom_lock);
 	if (outgoing.status == CALL_WAIT_ACK)
-		defer_next_call();
+		defer_next_call(!outgoing.session || outgoing.session == monitor.session ? outgoing.number : 0);
 	// X 仅结束本地等待，不发送远端挂断，不关闭其他住户的音视频。
+	if (outgoing.session == monitor.session)
+		monitor_notices_clear();
+	outgoing.session = 0;
 	call_finish(CALL_IDLE);
 	pthread_mutex_unlock(&intercom_lock);
 }

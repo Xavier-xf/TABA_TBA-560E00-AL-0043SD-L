@@ -1,19 +1,23 @@
 #include "ui_api.h"
 #include "rom.h"
 #include "layout_base.h"
-#include "string.h"
 #include <stdint.h>
 
 #define CALL_NOTICE_MS 2000u
-static bool notice_visible;
-static uint32_t notice_ms;
+static bool unavailable_visible;
+static uint32_t unavailable_ms;
+static unsigned int overlay_session;
+static unsigned int hidden_session;
+static STRING_ID shown_title;
+static unsigned int shown_room;
+static unsigned int shown_devices;
 
 /*********************************************************************************************************
  * 函 数 名 : calling_icon_display
  * 功能说明 : 显示通话界面的图标控件
  * 形    参 : 无
  * 返 回 值 : 无
- * 备    注 : 主要显示taba按钮控件，无其他图标元素
+ * 备    注 : 呼叫页与纯监控共用底标和 X / Back 提示
  *********************************************************************************************************/
 static void calling_icon_display(void)
 {
@@ -33,112 +37,163 @@ static void calling_icon_display(void)
 	text_display(&label, font_str(STR_CALLING_BACK));
 }
 
-static void calling_text_area_clear(void)
+// 台数独立于标题和黄色退出房号。右上角固定到 y=44，0 表示尚无可靠总数。
+static void calling_devices_display(unsigned int devices)
 {
-	position pos = {{90, 82}, {340, 60}};
-	gui_erase(&pos, 0x00000000);
-}
-
-/*********************************************************************************************************
- * 函 数 名 : calling_ring_font_display
- * 功能说明 : 显示呼叫用户的文字提示信息，适配英语和波斯语布局
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 英语和波斯语均直接格式化单元号，波斯语数字顺序由阿拉伯/波斯排版器统一保持正序
- *********************************************************************************************************/
-static void calling_ring_font_display(void)
-{
-	unsigned int number = DialClass.home_id[0] * 1000 + DialClass.home_id[1] * 100 + DialClass.home_id[2] * 10 + DialClass.home_id[3];
-
-	if (language_get() == language_english)
-	{ /* 英语 */
-		position pos = {{110, 86}, {310, 50}};
-		text input_unit;
-		char string[48];
-
-		calling_text_area_clear();
-		snprintf(string, sizeof(string), "%s NO.%u ...", (char *)font_str(STR_CALLING_USER), number);
-		text_init(&input_unit, &pos, 36);
-		input_unit.align = LEFT_TOP;
-		text_display(&input_unit, string);
+	if (shown_devices == devices)
+		return;
+	shown_devices = devices;
+	bool english = language_get() == language_english;
+	int width = english ? 218 : 192;
+	int x = 468 - width;
+	if (!devices)
+	{
+		position area = {{x, 8}, {width, 36}};
+		gui_erase(&area, 0);
+		return;
 	}
-	else
-	{ /* 波斯语 */
-		position pos = {{110, 86}, {310, 50}};
-		text input_unit;
-		char string[48];
-		calling_text_area_clear();
-		text_init(&input_unit, &pos, 36);
-		snprintf(string, sizeof(string), "%s %u", (char *)font_str(STR_CALLING_USER), number);
 
-		text_display(&input_unit, string);
+	// 直接在 GUI 层画深蓝标签，不需要替换 ROM 图片。
+	const position background[] = {
+		{{x + 4, 8}, {width - 8, 36}},
+		{{x + 2, 9}, {width - 4, 34}},
+		{{x + 1, 10}, {width - 2, 32}},
+		{{x, 12}, {width, 28}},
+	};
+	for (unsigned int i = 0; i < sizeof(background) / sizeof(background[0]); ++i)
+		gui_erase(&background[i], 0xFF0B2552);
+
+	// 按 ROM 实际字宽居中组合，最多 128 × 4 台。波斯语数字在左，位序不变。
+	int value_width = devices < 10 ? 20 : devices < 100 ? 34 : 48;
+	int margin = (width - (english ? 142 : 123) - value_width - 8) / 2;
+	int value_x = english ? 468 - margin - value_width : x + margin;
+	int label_x = english ? x : value_x + value_width + 7;
+	position label_pos = {{label_x, 8}, {english ? value_x - 7 - x : 468 - label_x, 36}};
+	position value_pos = {{value_x, 8}, {value_width, 36}};
+	text label, value;
+	text_init(&label, &label_pos, english ? 21 : 24);
+	label.align = english ? RIGHT_MIDDLE : LEFT_MIDDLE;
+	text_display(&label, font_str(STR_ACTIVE_DEVICES));
+	char number[12];
+	snprintf(number, sizeof(number), "%u", devices);
+	text_init(&value, &value_pos, english ? 25 : 28);
+	value.align = CENTER_MIDDLE;
+	value.offset.y = english ? -2 : 2;
+	value.font_color = 0xFF7AFFFF;
+	text_display(&value, number);
+}
+
+static void calling_text_display(STRING_ID title, unsigned int left_room, unsigned int devices)
+{
+	calling_devices_display(devices);
+	if (shown_title != title)
+	{
+		position pos = {{16, 44}, {448, 50}};
+		text heading;
+		gui_erase(&pos, 0);
+		text_init(&heading, &pos, 36);
+		heading.align = CENTER_MIDDLE;
+		text_display(&heading, font_str(title));
+		shown_title = title;
+	}
+	if (shown_room != left_room)
+	{
+		position pos = {{16, 94}, {448, 44}};
+		gui_erase(&pos, 0);
+		if (left_room)
+		{
+			char line[64];
+			text notice;
+			snprintf(line, sizeof(line), (const char *)font_str(STR_UNIT_LEFT), left_room);
+			text_init(&notice, &pos, 26);
+			notice.align = CENTER_MIDDLE;
+			notice.font_color = 0xFFF5C612;
+			text_display(&notice, line);
+		}
+		shown_room = left_room;
 	}
 }
 
-/*********************************************************************************************************
- * 函 数 名 : calling_guard_font_display
- * 功能说明 : 显示呼叫警卫的文字提示信息
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 文字位置(124,86)，尺寸310x50，字体大小36，左上对齐
- *********************************************************************************************************/
-static void calling_guard_font_display(void)
+static STRING_ID calling_title(void)
 {
-	position pos = {{120, 86}, {310, 50}};
-	text input_unit;
-
-	calling_text_area_clear();
-	text_init(&input_unit, &pos, 36);
-	input_unit.align = LEFT_TOP;
-	text_display(&input_unit, font_str(STR_CALLING_GUARD));
+	return CallingClass.call_object == CALL_GUARD ? STR_CALLING_GUARD : STR_CALLING_USER;
 }
 
-static void unavailable_font_display(void)
-{
-	position pos = {{95, 86}, {310, 50}};
-	text notice;
-	calling_text_area_clear();
-	text_init(&notice, &pos, 36);
-	notice.align = CENTER_TOP;
-	text_display(&notice, font_str(STR_CALLING_UNAVAILABLE));
-}
-
-/*********************************************************************************************************
- * 函 数 名 : calling_font_display
- * 功能说明 : 根据呼叫对象显示对应的文字提示
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 呼叫用户显示单元号提示，呼叫警卫显示警卫提示，通过CallingClass.call_object判断
- *********************************************************************************************************/
 static void calling_font_display(void)
 {
-	if (CallingClass.call_object == CALL_USER)
-		calling_ring_font_display();
-	else
-		calling_guard_font_display();
+	shown_title = STR_TOTAL;
+	shown_room = 0;
+	shown_devices = 0;
+	calling_text_display(calling_title(), 0, 0);
 }
 
-/*********************************************************************************************************
- * 函 数 名 : layout_calling_init
- * 功能说明 : 通话布局的初始化函数
- * 形    参 : 无
- * 返 回 值 : 无
- * 备    注 : 预留初始化接口，当前无具体初始化逻辑
- *********************************************************************************************************/
+static void calling_view_display(MONITOR_VIEW view, bool guard)
+{
+	// B5 只代表一块板空闲。查询期间保留上一帧，不短暂显示零台或提前切标题。
+	STRING_ID title = guard ? STR_CALLING_GUARD : view.has_called ? STR_CALLING_USER : STR_MONITORING;
+	if (view.checking && shown_title != STR_TOTAL)
+		title = shown_title;
+	unsigned int devices = view.checking && !view.unidentified ? shown_devices : view.active_devices;
+	calling_text_display(title, view.left_room, devices);
+}
+
+static void overlay_clear(void)
+{
+	position screen = {{0, 0}, {480, 272}};
+	gui_erase(&screen, 0);
+}
+
+bool monitor_overlay_hide(WidgetShowCallback redraw)
+{
+	if (!overlay_session)
+		return false;
+	hidden_session = overlay_session;
+	overlay_session = 0;
+	if (redraw)
+	{
+		overlay_clear();
+		redraw();
+	}
+	return true;
+}
+
+// 纯监控借用原页的 GUI 层。无切页、无 B0、无音视频操作，保留原按键注册。
+bool monitor_overlay_poll(WidgetShowCallback redraw)
+{
+	MONITOR_VIEW view = intercom_monitor_poll(true);
+	if (!view.session || hidden_session == view.session || (view.checking && view.session != overlay_session))
+	{
+		monitor_overlay_hide(redraw);
+		return false;
+	}
+	if (overlay_session != view.session)
+	{
+		overlay_session = view.session;
+		overlay_clear();
+		calling_icon_display();
+		shown_title = STR_TOTAL;
+		shown_room = 0;
+		shown_devices = 0;
+	}
+	calling_view_display(view, false);
+	return true;
+}
+
 static void layout_calling_init(void)
 {
 }
 
 static void calling_back(void)
 {
+	// 即使本机退回拨号页，原监控仍可继续；同一次监控不马上再弹。
+	hidden_session = intercom_monitor_poll(false).session;
 	os_layout_goto(&layout_dial);
 }
 
 static void layout_calling_enter(void)
 {
-	// 呼叫页使用独立保护时间，不继承拨号页的 60 秒待机退出。
 	standby_timer_close();
-	notice_visible = false;
+	unavailable_visible = false;
 	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, calling_back);
 	CallingClass.widget_show.icon();
 	CallingClass.widget_show.font();
@@ -156,20 +211,31 @@ static void layout_calling_timer(void)
 	CALL_STATUS status = intercom_call_poll();
 	if (status == CALL_FINISHED)
 	{
-		calling_back();
+		os_layout_goto(&layout_dial);
 		return;
 	}
-	// 工作信号在响铃时就会出现。持续显示 Calling，不假定已接听。
-	if (status != CALL_UNAVAILABLE)
-		return;
-	if (!notice_visible)
+	if (status == CALL_UNAVAILABLE)
 	{
-		unavailable_font_display();
-		notice_ms = os_get_ms();
-		notice_visible = true;
+		if (!unavailable_visible)
+		{
+			calling_text_display(STR_CALLING_UNAVAILABLE, 0, 0);
+			unavailable_ms = os_get_ms();
+			unavailable_visible = true;
+		}
+		else if ((uint32_t)os_get_ms() - unavailable_ms >= CALL_NOTICE_MS)
+			os_layout_goto(&layout_dial);
+		return;
 	}
-	else if ((uint32_t)os_get_ms() - notice_ms >= CALL_NOTICE_MS)
-		calling_back();
+	bool active = status == CALL_ACTIVE || status == CALL_END_CHECK;
+	MONITOR_VIEW view = intercom_monitor_poll(active);
+	if (active && view.session)
+	{
+		hidden_session = view.session;
+		calling_view_display(view, CallingClass.call_object == CALL_GUARD);
+	}
+	else if (!view.checking)
+		// 重拨等待中只显示已经工作的端口；B0 和 AA 00 都不增加台数。
+		calling_devices_display(view.active_devices);
 }
 
 STR_CallingClass CallingClass = {

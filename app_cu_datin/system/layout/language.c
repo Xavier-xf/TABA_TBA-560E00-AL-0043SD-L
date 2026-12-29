@@ -14,7 +14,7 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"TO CLEAR", "برای تصحیح فشار دهید"},
 		{"UNIT:", "واحد:"},
 		// layout calling font
-		{"Calling", "در حال تماس"},
+		{"Calling ...", "در حال تماس ..."},
 		{"Calling Guard ...", "در حال تماس با نگهبان ..."},
 		{"Unavailable", "در دسترس نیست"},
 		// layout password font
@@ -105,6 +105,9 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Delete all", "حذف همه"},
 		{"Select", "انتخاب"},
 		{"Unit number must be between 1 and 3099", "شماره واحد نباید بیشتر از ۳۰۹۹ باشد"},
+		{"Monitoring ...", "در حال مشاهده ..."},
+		{"Unit %u left", "واحد %u خارج شد"},
+		{"Active devices:", "مانیتورهای فعال:"},
 };
 
 void *font_str(STRING_ID str_id)

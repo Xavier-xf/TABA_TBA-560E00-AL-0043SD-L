@@ -149,12 +149,50 @@ static void check_english_digits(void)
     check_colon("Stored cards:", 153, 38, 22);
     static const struct { const char *value; int width, height, size; } fields[] = {
         {"2026/12/24", 110, 34, 20}, {"1 8 0 8", 150, 28, 25}, {"128", 46, 40, 24},
-        {"3 0 9 9", 92, 60, 22}, {"0123456789", 231, 40, 28}, {"Calling NO.3099 ...", 310, 50, 36},
+        {"3 0 9 9", 92, 60, 22}, {"0123456789", 231, 40, 28}, {"Unit 3099 left", 448, 44, 26},
         {"Please wait 60 seconds", 448, 34, 20}, {"Re-enter New 6-Digit Password:", 414, 36, 22}
     };
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
         render_box(fields[i].value, fields[i].width, fields[i].height, fields[i].size);
         assert(drawn.vector.width < fields[i].width);
+    }
+}
+
+static void check_calling_labels(void)
+{
+    STRING_ID titles[] = {STR_CALLING_USER, STR_CALLING_GUARD, STR_CALLING_UNAVAILABLE, STR_MONITORING};
+    for (unsigned i = 0; i < sizeof(titles) / sizeof(titles[0]); ++i) {
+        render_box(font_str(titles[i]), 448, 50, 36);
+        assert(drawn.vector.width < 448);
+    }
+    int fa = current == language_persian;
+    const char *caption = font_str(STR_ACTIVE_DEVICES);
+    assert(!strcmp(caption, fa ? "مانیتورهای فعال:" : "Active devices:"));
+    /* Narrowest caption box: the other side of the badge holds three digits. */
+    render_box(caption, fa ? 131 : 153, 36, fa ? 24 : 21);
+    assert(drawn.vector.width < box.vector.width);
+    for (int n = 1; n <= 512; ++n) {
+        char number[8];
+        int digits = snprintf(number, sizeof number, "%d", n);
+        int width = 6 + 14 * digits;
+        render_box(number, width, 36, fa ? 28 : 25);
+        assert(drawn.vector.width < width);
+        if (fa) {
+            assert(count == digits);
+            for (int j = 0; j < digits; ++j) assert(glyphs[j] == 0x6f0u + number[j] - '0');
+        }
+    }
+    char line[64];
+    snprintf(line, sizeof(line), font_str(STR_UNIT_LEFT), 1234u);
+    render_box(line, 448, 44, 26);
+    assert(drawn.vector.width < 448);
+    if (current == language_persian) {
+        int i = 0;
+        while (i < count && glyphs[i] != 0x6f1) ++i;
+        assert(i > 0 && i + 4 < count && glyphs[i - 1] == ' ' && glyphs[i + 4] == ' ');
+        for (int k = 0; k < 4; ++k) assert(glyphs[i + k] == 0x6f1u + k);
+    } else {
+        assert(!strcmp(line, "Unit 1234 left"));
     }
 }
 
@@ -271,9 +309,8 @@ int main(int argc, char **argv)
     for (int k = 0; k + 1 < count; k++)
         if (glyphs[k] == 0x6F6 && glyphs[k + 1] == 0x6F0) pos60 = k;
     assert(pos60 > 0 && glyphs[pos60 - 1] == ' ' && glyphs[pos60 + 2] == ' ');
-    /* Verify calling room number is rendered forward (1-2-3, not 3-2-1) and factory 100% is forward. */
-    render("در حال تماس 123", 310, 36);
-    assert(glyphs[0] == 0x6F1 && glyphs[1] == 0x6F2 && glyphs[2] == 0x6F3 && glyphs[3] == ' ');
+    check_calling_labels();
+    /* The number in the factory reset prompt is also displayed forward. */
     render("بازیابی تنظیمات کارخانه 100%", 480, 20);
     assert(glyphs[0] == 0x6F1 && glyphs[1] == 0x6F0 && glyphs[2] == 0x6F0 && glyphs[3] == '%' && glyphs[4] == ' ');
     /* Verify new UI labels fit inside their actual layout bounding boxes without clipping. */
@@ -300,6 +337,7 @@ int main(int argc, char **argv)
     current = language_english;
     font_file_load(&english);
     check_english_digits();
+    check_calling_labels();
     puts("PASS: uniform 0-9 at 17-36 px, no foot on 1, centred and spaced colons, numeric field widths");
     card_hints();
     assert(!strcmp(font_str(STR_COMMON_YES), "Yes") && !strcmp(font_str(STR_COMMON_NO), "No"));

@@ -10,12 +10,14 @@
 
 #define PASSWORD_PULSE_MS 900
 #define CARD_PULSE_MS 1000
+#define INTERCOM_LIMIT_MS 5000
 #define LOCK_RETRY_MS 50
 
 static pthread_mutex_t door_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t door_changed;
 static bool door_worker_started;
-static bool intercom_held;
+/* B3 revokes only the intercom grant. A lost B3 must not hold the relay. */
+static int64_t intercom_until_ms;
 /* Neither timed source has an explicit end: their union ends at the latest deadline. */
 static int64_t pulse_until_ms;
 static int lock_level;  /* 0: unknown, including after a failed write */
@@ -87,20 +89,29 @@ static void *door_release_worker(void *unused)
     pthread_mutex_lock(&door_mutex);
     for (;;)
     {
-        if (pulse_until_ms)
+        if (pulse_until_ms || intercom_until_ms)
         {
             int64_t now = door_now_ms();
-            if (now >= 0 && now < pulse_until_ms)
+            if (now < 0 || now >= pulse_until_ms)
+                pulse_until_ms = 0;
+            if (now < 0 || now >= intercom_until_ms)
+                intercom_until_ms = 0;
+
+            /* Retire each owner on time, even if the other one keeps the pin HIGH. */
+            int64_t next = pulse_until_ms;
+            if (intercom_until_ms && (!next || intercom_until_ms < next))
+                next = intercom_until_ms;
+            if (next)
             {
-                struct timespec until = {pulse_until_ms / 1000, (pulse_until_ms % 1000) * 1000000L};
+                struct timespec until = {next / 1000, (next % 1000) * 1000000L};
                 int err = pthread_cond_timedwait(&door_changed, &door_mutex, &until);
                 if (err == 0 || err == ETIMEDOUT)
-                    continue;  /* deadline may have changed while waiting */
+                    continue;
+                /* Cannot enforce a cutoff without a working clock/wait. */
+                pulse_until_ms = intercom_until_ms = 0;
             }
-            /* On clock/wait failure also revoke the timed request, not the intercom. */
-            pulse_until_ms = 0;
         }
-        if (!intercom_held && !door_set_level(GPIO_LEVEL_LOW))
+        if (!door_set_level(GPIO_LEVEL_LOW))
         {
             door_retry_backoff();
             continue;
@@ -136,25 +147,29 @@ static bool door_start_worker(void)
     return true;
 }
 
+/* Called with door_mutex held. Publish a working cutoff before asserting HIGH. */
+static bool door_grant_locked(int64_t *until_ms, int duration_ms)
+{
+    if (!door_start_worker())
+        return false;
+    int64_t now = door_now_ms();
+    if (now < 0)
+        return false;
+    int64_t previous = *until_ms;
+    if (now + duration_ms > previous)
+        *until_ms = now + duration_ms;
+    if (pthread_cond_signal(&door_changed) != 0 || !door_set_level(GPIO_LEVEL_HIGH))
+    {
+        *until_ms = previous;
+        return false;
+    }
+    return true;
+}
+
 static bool door_open_pulse(int duration_ms)
 {
-    bool ok = false;
     pthread_mutex_lock(&door_mutex);
-    if (door_start_worker())
-    {
-        int64_t now = door_now_ms();
-        if (now >= 0)
-        {
-            int64_t previous = pulse_until_ms;
-            if (now + duration_ms > pulse_until_ms)
-                pulse_until_ms = now + duration_ms;
-            /* Publish and signal the cutoff before asserting the pin. The worker
-             * checks this predicate under the same lock, including on its first run. */
-            ok = pthread_cond_signal(&door_changed) == 0 && door_set_level(GPIO_LEVEL_HIGH);
-            if (!ok)
-                pulse_until_ms = previous;
-        }
-    }
+    bool ok = door_grant_locked(&pulse_until_ms, duration_ms);
     pthread_mutex_unlock(&door_mutex);
     return ok;
 }
@@ -169,7 +184,7 @@ bool card_open_door_pulse(void)
     return door_open_pulse(CARD_PULSE_MS);
 }
 
-/* Intercom retains its camera gate and explicit start/end; neither owns a timed pulse. */
+/* Keep the camera gate and immediate release. Repeated B2 never renews the hold. */
 bool intercom_open_door(bool status)
 {
     bool ok;
@@ -182,18 +197,16 @@ bool intercom_open_door(bool status)
     }
     if (status)
     {
-        ok = door_start_worker() && door_set_level(GPIO_LEVEL_HIGH);
-        if (ok)
-            intercom_held = true;
+        ok = intercom_until_ms != 0 || door_grant_locked(&intercom_until_ms, INTERCOM_LIMIT_MS);
     }
     else
     {
-        intercom_held = false;
+        intercom_until_ms = 0;
         ok = pulse_until_ms != 0 || door_set_level(GPIO_LEVEL_LOW);
+        /* Recompute the next deadline; also retry a failed boot-time LOW. */
+        if (door_worker_started || (!ok && door_start_worker()))
+            pthread_cond_signal(&door_changed);
     }
-    /* Also handle the boot-time explicit LOW if its first write failed. */
-    if (!ok && (door_worker_started || (!status && door_start_worker())))
-        pthread_cond_signal(&door_changed);
     pthread_mutex_unlock(&door_mutex);
     return ok;
 }

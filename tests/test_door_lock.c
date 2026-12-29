@@ -26,7 +26,7 @@ static void *(*worker)(void *);
 static void *worker_arg;
 static pthread_cond_t *waiting_on;
 static unsigned long wake_ms;
-static bool notified, fail_create, fail_clock, fail_condclock;
+static bool notified, fail_create, fail_clock, fail_condclock, fail_wait;
 
 static void *start_worker(void *unused)
 {
@@ -91,6 +91,7 @@ int __wrap_pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m)
 }
 int __wrap_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *ts)
 {
+    if (fail_wait) return EINVAL;
     return wait_until(c, m, ms_ceil(ts));
 }
 int __wrap_pthread_cond_signal(pthread_cond_t *c)
@@ -298,6 +299,58 @@ static void test_overlap(void)
     assert(lock_level == GPIO_LEVEL_LOW);
 }
 
+static void test_intercom_limit(void)
+{
+    assert(camera_power_gpio_control(true));
+    assert(intercom_open_door(true));
+    unsigned int before = lows;
+    for (int i = 0; i < 3; ++i) {
+        advance(800);
+        assert(intercom_open_door(true));  /* B2 retransmissions are not new grants. */
+    }
+    advance(2599);
+    assert(lock_level == GPIO_LEVEL_HIGH && highs == 1 && lows == before);
+    advance(1);  /* No B3 and no more traffic or UI activity. */
+    assert(lock_level == GPIO_LEVEL_LOW && lows == before + 1);
+    assert(intercom_open_door(false) && lows == before + 1);
+
+    assert(intercom_open_door(true));
+    advance(100);
+    assert(intercom_open_door(false) && lock_level == GPIO_LEVEL_LOW);
+    advance(100);
+    assert(intercom_open_door(true));
+    advance(4999);  /* The previous deadline cannot shorten this grant. */
+    assert(lock_level == GPIO_LEVEL_HIGH);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+
+    assert(intercom_open_door(true));
+    advance(4500);
+    assert(card_open_door_pulse());
+    advance(500);
+    assert(intercom_open_door(false));
+    advance(499);
+    assert(lock_level == GPIO_LEVEL_HIGH);
+    advance(1);
+    assert(lock_level == GPIO_LEVEL_LOW);
+
+    assert(intercom_open_door(true));
+    advance(100);
+    assert(password_open_door_pulse());
+    advance(4899);
+    assert(lock_level == GPIO_LEVEL_HIGH);
+    fail_lows = 1;
+    advance(1);
+    assert(!fail_lows && lock_level == GPIO_LEVEL_HIGH);
+    advance(50);
+    assert(lock_level == GPIO_LEVEL_LOW);
+
+    fail_wait = true;
+    assert(intercom_open_door(true));
+    advance(0);
+    assert(lock_level == GPIO_LEVEL_LOW);
+}
+
 static void test_low_retry(void)
 {
     assert(password_open_door_pulse());
@@ -376,6 +429,7 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "amplifier")) test_amplifier();
     else if (!strcmp(argv[1], "card")) test_card();
     else if (!strcmp(argv[1], "overlap")) test_overlap();
+    else if (!strcmp(argv[1], "intercom-limit")) test_intercom_limit();
     else if (!strcmp(argv[1], "low-retry")) test_low_retry();
     else {
         fail_create = !strcmp(argv[1], "no-worker");
@@ -383,10 +437,8 @@ int main(int argc, char **argv)
         fail_clock = !strcmp(argv[1], "no-clock");
         assert(fail_create || fail_clock || fail_condclock);
         assert(!password_open_door_pulse() && !card_open_door_pulse());
-        if (!fail_clock) {
-            assert(camera_power_gpio_control(true));
-            assert(!intercom_open_door(true));
-        }
+        assert(camera_power_gpio_control(true));
+        assert(!intercom_open_door(true));
         assert(!highs && lock_level == GPIO_LEVEL_LOW);
     }
     fprintf(stderr, "PASS: door lock / %s\n", argv[1]);

@@ -7,6 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
+#if TABA_CLOCK_AGING
+#include <sys/timex.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -18,6 +21,46 @@
 static pthread_mutex_t sync_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool time_editing;
 static int pending_offset;
+
+#if TABA_CLOCK_AGING
+/* 仅老化板：hwclock -s 后一次性设置 Linux 走时速率，不调整当前时间或 RTC。 */
+static void apply_aging_frequency(void)
+{
+	const long ppm = -91;
+	const long target = ppm * 65536L; /* adjtimex 的单位为 1/65536 ppm */
+	struct timex current = {0};
+
+	/* 离线设备会返回 TIME_ERROR (5, UNSYNC)，只有负值表示调用失败。 */
+	if (adjtimex(&current) < 0)
+	{
+		printf("[rtc_sync] SYS freq read failed: %d\n", errno);
+		return;
+	}
+	if (current.freq == target)
+	{
+		printf("[rtc_sync] SYS freq=%ld (%ld ppm) already set\n", target, ppm);
+		return;
+	}
+	/* 只从实测的未校准状态启动，保留其他校时服务、手工调频和非默认 tick。 */
+	if (current.freq != 0 || current.status != STA_UNSYNC || current.tick != 10000)
+	{
+		printf("[rtc_sync] SYS freq skipped: freq=%ld status=%d tick=%ld\n",
+			   current.freq, current.status, current.tick);
+		return;
+	}
+
+	struct timex request = {.modes = ADJ_FREQUENCY, .freq = target};
+	struct timex check = {0};
+	if (adjtimex(&request) < 0)
+		printf("[rtc_sync] SYS freq set failed: %d\n", errno);
+	else if (adjtimex(&check) < 0)
+		printf("[rtc_sync] SYS freq readback failed: %d\n", errno);
+	else if (check.freq != target)
+		printf("[rtc_sync] SYS freq mismatch: expected=%ld actual=%ld\n", target, check.freq);
+	else
+		printf("[rtc_sync] SYS freq=%ld (%ld ppm) verified\n", check.freq, ppm);
+}
+#endif
 
 /* 与后台的读、写、回读互斥。进出设置页都不能沿用上一次的偏差。 */
 void rtc_sync_set_editing(bool editing)
@@ -139,6 +182,9 @@ static void *rtc_worker(void *arg)
 
 void rtc_sync_start(void)
 {
+#if TABA_CLOCK_AGING
+	apply_aging_frequency();
+#endif
 	ak_pthread_t thread;
 	int err = ak_thread_create(&thread, rtc_worker, NULL, ANYKA_THREAD_MIN_STACK_SIZE, -1);
 	if (err)

@@ -89,7 +89,7 @@ static void layout_standby_enter(void)
 
 static void layout_standby_quit(void)
 {
-
+	monitor_overlay_hide(NULL);
 	LOG_WHITE(">>> quit layout standby  \n\r");
 	/* Both clocks draw to the GUI layer. The TABA background stays in place. */
 	standby_timer_open(0, NULL);
@@ -181,14 +181,21 @@ static void standby_key_down_up(void)
 {
 }
 
+static void standby_clock_redraw(void)
+{
+	standby_clock_update(true);
+}
+
 static void standby_key_star_down(void)
 {
+	monitor_overlay_hide(standby_clock_redraw);
 	standby_held_key = KEY_INDEX_STAR;
 	ak_get_ostime(&standby_key_press_start_time);
 }
 
 static void standby_key_pound_down(void)
 {
+	monitor_overlay_hide(standby_clock_redraw);
 	standby_held_key = KEY_INDEX_POUND;
 	ak_get_ostime(&standby_key_press_start_time);
 }
@@ -284,7 +291,11 @@ static void standby_data_init(void)
 static void layout_standby_timer(void)
 {
 	if (standby_held_key == KEY_INDEX_NONE)
+	{
 		amplifier_standby_poll();
+		if (monitor_overlay_poll(standby_clock_redraw))
+			return;
+	}
 	standby_clock_update(false);
 }
 

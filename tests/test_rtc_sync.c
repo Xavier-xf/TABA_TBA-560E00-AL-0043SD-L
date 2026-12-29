@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/timex.h>
 #include <time.h>
 #include <unistd.h>
 #include "ak_thread.h"
@@ -18,6 +19,28 @@ static bool stop, opened;
 static time_t sys, hw;
 static int reads, writes, open_count, read_delay;
 static enum { OK, BUSY, LEGACY, BAD_READ, BAD_DATE, BAD_WRITE, IGNORED_WRITE } fault;
+
+/* The offline board reports TIME_ERROR even on successful frequency writes. */
+static struct timex kernel_clock = {.status = STA_UNSYNC, .tick = 10000};
+static int adj_calls, adj_writes, fail_call;
+static bool ignore_freq;
+
+int __wrap_adjtimex(struct timex *tx)
+{
+    ++adj_calls;
+    if (tx->modes) {
+        assert(adj_calls == 2 && !kernel_clock.freq);
+        assert(tx->modes == ADJ_FREQUENCY && tx->freq == -5963776L);
+        ++adj_writes;
+    }
+    if (adj_calls == fail_call) {
+        errno = EPERM;
+        return -1;
+    }
+    if (tx->modes && !ignore_freq) kernel_clock.freq = tx->freq;
+    *tx = kernel_clock;
+    return (tx->status & STA_UNSYNC) ? TIME_ERROR : TIME_OK;
+}
 
 int ak_thread_create(ak_pthread_t *id, thread_func fn, void *arg, int stack, int priority)
 {
@@ -122,6 +145,52 @@ static int sample(int delta)
     return writes;
 }
 
+static void stop_worker(void)
+{
+    stop = true;
+    assert(sem_post(&tick) == 0 && pthread_join(worker, NULL) == 0);
+    stop = false;
+}
+
+#if TABA_CLOCK_AGING
+static void check_startup(int calls, int sets)
+{
+    adj_calls = adj_writes = 0;
+    rtc_sync_start();
+    assert(sem_wait(&asleep) == 0); /* RTC worker starts even if adjtimex fails. */
+    stop_worker();
+    assert(adj_calls == calls && adj_writes == sets);
+}
+
+static void test_frequency(void)
+{
+    /* Only read/set/verify once across all of the minute ticks and manual edits. */
+    assert(adj_calls == 3 && adj_writes == 1 && kernel_clock.freq == -5963776L);
+    check_startup(1, 0); /* Application restart, not a reboot. */
+    kernel_clock.freq = 65536;
+    check_startup(1, 0);
+    kernel_clock.freq = 0;
+    kernel_clock.status = 0;
+    check_startup(1, 0);
+    kernel_clock.status = STA_UNSYNC | STA_PLL;
+    check_startup(1, 0);
+    kernel_clock.status = STA_UNSYNC;
+    kernel_clock.tick = 9999;
+    check_startup(1, 0);
+    kernel_clock.tick = 10000;
+    for (fail_call = 1; fail_call <= 3; ++fail_call) {
+        kernel_clock.freq = 0;
+        check_startup(fail_call, fail_call >= 2);
+    }
+    fail_call = 0;
+    kernel_clock.freq = 0;
+    ignore_freq = true;
+    check_startup(3, 1);
+    assert(kernel_clock.freq == 0);
+    puts("PASS: -91 ppm once at startup, UNSYNC, restart, other adjustments and failures");
+}
+#endif
+
 int main(void)
 {
     alarm(15);
@@ -176,8 +245,13 @@ int main(void)
     }
     assert(corrections > 0);
     printf("PASS: 5325 simulated minutes, %d verified corrections, RTC-SYS within 2 s\n", corrections);
-    stop = true;
-    assert(sem_post(&tick) == 0 && pthread_join(worker, NULL) == 0);
+    stop_worker();
+#if TABA_CLOCK_AGING
+    test_frequency();
+#else
+    assert(adj_calls == 0);
+    puts("PASS: normal build never calls adjtimex");
+#endif
     sem_destroy(&tick);
     sem_destroy(&asleep);
     return 0;

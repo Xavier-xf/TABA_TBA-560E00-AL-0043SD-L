@@ -20,6 +20,7 @@
 #define CMD_READ_MONITOR_STATUS 0xB8
 #define CMD_SEND_MONITOR_STATUS 0xB9
 #define CMD_HEARTBEAT 0xBA
+#define CMD_MONITOR_LEAVE 0xBB // 同板仍有工作通道，仅提示，不应答、不发 B8
 
 #define CMD_END 0xF0
 
@@ -95,6 +96,18 @@ typedef enum
 	CALL_FINISHED
 } CALL_STATUS;
 
+// 串口线程不绘图。session 为 0 表示公共通道已关闭；查询期间不发布新的退出提示。
+typedef struct
+{
+	unsigned int session;
+	bool checking;
+	bool has_called; // 仍有被叫工作口，或被叫来自无标识旧板，不代表已接听
+	bool unidentified; // 本次含无法识别的工作口，不能把部分台数当成总数
+	unsigned int active_devices; // 0 不显示；相同房号的不同端口分别计数
+	unsigned int left_room;
+} MONITOR_VIEW;
+
+extern MONITOR_VIEW intercom_monitor_poll(bool show_notice);
 extern CALL_STATUS intercom_call_poll(void);
 extern void intercom_call_cancel(void);
 extern bool intercom_call_mutes_keys(void);
