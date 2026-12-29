@@ -3,7 +3,7 @@
 #include ".\include\Type.h"
 
 
-extern uint16_t tick_1msec;
+extern uint16_t timer_now_ms(void);
 extern void Timer0_Interrupt_Enable(uint16_t uSecTime);
 extern void delay_ms(uint16_t time);
 
@@ -27,7 +27,9 @@ extern void delay_ms(uint16_t time);
 
 typedef struct
 {
-    uint16_t wCount;
+    uint16_t wCount;      // remaining 10 ms intervals
+    uint16_t sampled_ms;
+    uint16_t generation;  // carried by queued timer events
     void (*func)(void);
 } TIMER;
 
@@ -42,12 +44,13 @@ enum SetTimerID
 
 extern TIMER Timer[TIMER_TOTAL];
 extern uint32_t cpu_count;
+extern volatile uint8_t monitor_tick_10ms;
 
 extern void set_timer_init(void);
 extern void set_timer(uint8_t id, uint16_t Interval, void (*func)(void));
 extern void kill_timer(uint8_t id);
-extern void sys_timer_check();
-extern void sys_timer_process(enum SetTimerID id);
+extern void sys_timer_check(void);
+extern void sys_timer_process(enum SetTimerID id, uint16_t generation);
 
 /***********************************************************************/
 

@@ -1,8 +1,7 @@
 #include ".\include\msg_event.h"
 #include ".\include\interrupt.h"
 #include ".\include\kevin_function.h"
-#include <stdio.h>
-#include "stdlib.h"
+#include <string.h>
 
 #define EVENT_QUEUE_MAX  64
 #define BRANCHER_HEARTBEAT_TIMEOUT_MS 5000
@@ -11,18 +10,29 @@
 static Event EventQueue[EVENT_QUEUE_MAX];
 static int EventQueueIndex = 0;
 static int EventQueueCont = 0;
-static BOOL home_monitor_sent[HOME_INDEX_TOTAL] = {false};
-static uint32_t last_heartbeat_cpu_count = 0;
-static uint32_t last_led_blink_cpu_count = 0;
-static BOOL brancher_link_online = true;
+// One identity per activation, shared by B4, its retries and the matching BB/B5.
+// All deadlines below are < 256 ticks. Unsigned 8-bit differences handle wrap.
+#define MONITOR_DEBOUNCE_TICKS 15u
+#define NOTICE_LIFETIME_TICKS 200u
+#define QUERY_GUARD_TICKS 105u
+#define ROOM_GUARD_TICKS 50u
+#define HOME_MASK(id) (1u << ((id) - HOME_ID1))
 
-static uint32_t cpu_count_diff(uint32_t now, uint32_t before)
-{
-    if(now >= before) {
-        return now - before;
-    }
-    return (4294967295UL - before) + now + 1;
-}
+typedef struct {
+    u8 changed_at;
+    u8 left_at;
+    u8 address;
+    u8 sequence;
+    u16 room;
+} MONITOR_HOME;
+
+static MONITOR_HOME homes[HOME_INDEX_TOTAL];
+static u8 home_sample, home_working, home_announced, home_leaving, home_rejoined;
+static u8 report_channel; // B4/B5 in flight; AA 01 does not identify a channel
+static u8 guard_since, guard_ticks;
+static uint32_t last_heartbeat_cpu_count = 1;
+static uint32_t last_led_blink_cpu_count = 1;
+static BOOL brancher_link_online = true;
 
 static void intercom_refresh_link_online(void)
 {
@@ -41,23 +51,11 @@ static void brancher_link_status_check(void)
 {
     uint32_t now = cpu_count;
 
-    if(last_heartbeat_cpu_count == 0) {
-        last_heartbeat_cpu_count = now;
-        last_led_blink_cpu_count = now;
-        POWER_LED = LOW_LEVEL;
+    if(brancher_link_online && now - last_heartbeat_cpu_count < BRANCHER_HEARTBEAT_TIMEOUT_MS) {
         return;
     }
-
-    if(cpu_count_diff(now, last_heartbeat_cpu_count) < BRANCHER_HEARTBEAT_TIMEOUT_MS) {
-        if(brancher_link_online == false) {
-            brancher_link_online = true;
-            POWER_LED = LOW_LEVEL;
-        }
-        return;
-    }
-
     brancher_link_online = false;
-    if(cpu_count_diff(now, last_led_blink_cpu_count) >= BRANCHER_LED_BLINK_INTERVAL_MS) {
+    if(now - last_led_blink_cpu_count >= BRANCHER_LED_BLINK_INTERVAL_MS) {
         POWER_LED = !POWER_LED;
         last_led_blink_cpu_count = now;
     }
@@ -129,121 +127,112 @@ static uint8_t is_home_id_set(uint8_t* home_id)
     return 1; // 已设置
 }
 
-// 回读和拨号共用同一个有效房号。不能将输入反推为 8 位地址，避免折返误呼。
+static u8 *room_digits(u8 channel)
+{
+    switch(channel) {
+        case HOME_ID1: return UserData.home1_id;
+        case HOME_ID2: return UserData.home2_id;
+        case HOME_ID3: return UserData.home3_id;
+        case HOME_ID4: return UserData.home4_id;
+        default: return NULL;
+    }
+}
+
+// 回读、拨号和监控共用同一个已确认房号，不从输入反推 8 位地址。
 static u16 effective_room(u8 channel)
 {
-    uint8_t *digits;
+    u8 *digits = room_digits(channel);
     u16 index;
 
-    switch(channel) {
-        case HOME_ID1: digits = Intercom.home1_id; break;
-        case HOME_ID2: digits = Intercom.home2_id; break;
-        case HOME_ID3: digits = Intercom.home3_id; break;
-        case HOME_ID4: digits = Intercom.home4_id; break;
-        default: return 0;
-    }
+    if(!digits) return 0;
     if(is_home_id_set(digits)) {
         return digits[0] * 1000u + digits[1] * 100u + digits[2] * 10u + digits[3];
     }
 
     index = base_address * 4u + channel;
-    if(DIP_SW8) {
+    if(sequential_mode) {
         return index;
     }
     // 楼层模式每层 01～10 户，自定义号不做楼层换算。
     return ((index - 1u) / 10u + 1u) * 100u + (index - 1u) % 10u + 1u;
 }
 
-static void intercom_receive_dial(uint8_t data1, uint8_t data2, uint8_t data3, uint8_t data4)
+static void intercom_receive_dial(u16 number)
 {
     Event event = {0};
     u8 channel;
-    u16 number;
 
-    if(data1 > 9 || data2 > 9 || data3 > 9 || data4 > 9) {
-        return;
-    }
-    number = data1 * 1000u + data2 * 100u + data3 * 10u + data4;
-    if(!number) {
-        return;
-    }
     for(channel = HOME_ID1; channel <= HOME_ID4; channel++) {
         if(number == effective_room(channel)) {
-            send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
             event.type = EVENT_TYPE_CALL;
             event.arg1 = channel;
-            msg_event_post(&event);
+            if(msg_event_post(&event) == 0) {
+                send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
+            }
             return;
         }
     }
 }
 
-static void intercom_receive_set_home_id(uint8_t home_id, uint8_t data_high, uint8_t data_low,uint8_t brancher_id)
+static void intercom_receive_set_home_id(u8 channel, u16 number)
 {
-    if(brancher_id==base_address){
-        uint16_t  home_number;
+    u8 *digits = room_digits(channel);
+    u8 previous[4];
 
-        home_number = (uint16_t)((data_high << 8) | data_low);
-    
-        if(home_id == HOME_ID1) {
-            UserData.home1_id[0] = home_number/1000;
-            UserData.home1_id[1] = home_number%1000/100;
-            UserData.home1_id[2] = home_number%100/10;
-            UserData.home1_id[3] = home_number%10;
-        } else if(home_id == HOME_ID2) {
-            UserData.home2_id[0] = home_number/1000;
-            UserData.home2_id[1] = home_number%1000/100;
-            UserData.home2_id[2] = home_number%100/10;
-            UserData.home2_id[3] = home_number%10;
-        } else if(home_id == HOME_ID3) {
-            UserData.home3_id[0] = home_number/1000;
-            UserData.home3_id[1] = home_number%1000/100;
-            UserData.home3_id[2] = home_number%100/10;
-            UserData.home3_id[3] = home_number%10;
-        } else if(home_id == HOME_ID4) {
-            UserData.home4_id[0] = home_number/1000;
-            UserData.home4_id[1] = home_number%1000/100;
-            UserData.home4_id[2] = home_number%100/10;
-            UserData.home4_id[3] = home_number%10;
+    if(!digits) return;
+    memcpy(previous, digits, sizeof(previous));
+    if(number != effective_room(channel)) {
+        digits[0] = number / 1000u;
+        digits[1] = number / 100u % 10u;
+        digits[2] = number / 10u % 10u;
+        digits[3] = number % 10u;
+    }
+    if(!save_user_data()) {
+        // Never publish an unverified B1 via B7. At most one recovery attempt
+        // if the old page was erased, none if it is still intact.
+        memcpy(digits, previous, sizeof(previous));
+        save_user_data();
+        return;
+    }
+    send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
+}
+
+// AA 01 and TIMER2 are shared. Only one transaction may own them. A B2/B3
+// can preempt a B4/B5, but must not consume its retries or change its identity.
+#define ACK_RETRIES 3u
+static MONITOR_STATUS paused_monitor;
+static u8 paused_retries;
+static void intercom_wait_ack(void);
+
+static BOOL unlock_waiting(void)
+{
+    return Intercom.unlock_status == UNLOCK_START_WAIT_ACK ||
+           Intercom.unlock_status == UNLOCK_END_WAIT_ACK;
+}
+
+static BOOL monitor_waiting(void)
+{
+    return Intercom.monitor_status == MONITOR_START_WAIT_ACK ||
+           Intercom.monitor_status == MONITOR_END_WAIT_ACK;
+}
+
+static void finish_ack_wait(void)
+{
+    kill_timer(TIMER2);
+    Intercom.send_count = 0;
+    if(unlock_waiting()) {
+        // No ACK is not proof that B2 was lost. Still require B3 on release.
+        Intercom.unlock_status = Intercom.unlock_status == UNLOCK_START_WAIT_ACK ?
+                                 UNLOCK_BUSY : UNLOCK_IDLE;
+        if(paused_monitor) {
+            // Do not accept a late AA for the paused monitor until it retries.
+            set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
         }
-        if(home_id >= HOME_ID1 && home_id <= HOME_ID4) {
-            save_user_data();
-        }
-        send_can_cmd_encode(CMD_ACK, 0x00, CMD_NULL, CMD_NULL, CMD_NULL);
-    }
-
-
-}
-
-static void intercom_unlock_check(void)
-{
-    if(Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
-        Intercom.unlock_status = UNLOCK_BUSY;
-    }
-    if(Intercom.unlock_status == UNLOCK_END_WAIT_ACK) {
-        Intercom.unlock_status = UNLOCK_IDLE;
+    } else if(monitor_waiting()) {
+        Intercom.monitor_status = Intercom.monitor_status == MONITOR_START_WAIT_ACK ?
+                                  MONITOR_BUSY : MONITOR_IDLE;
     }
 }
-
-static void intercom_monitor_check(void)
-{
-    if(Intercom.monitor_status == MONITOR_START_WAIT_ACK) {
-        Intercom.monitor_status = MONITOR_BUSY;
-    }
-    if(Intercom.monitor_status == MONITOR_END_WAIT_ACK) {
-        Intercom.monitor_status = MONITOR_IDLE;
-    }
-}
-
-static void intercom_receive_ack(uint8_t data1)
-{
-    if(data1 == 0x00) {
-        return ;
-    }
-    intercom_unlock_check();
-    intercom_monitor_check();
-}
-
 
 static void intercom_send_home_id(uint8_t channel, uint8_t brancher_id)
 {
@@ -255,298 +244,325 @@ static void intercom_send_home_id(uint8_t channel, uint8_t brancher_id)
     send_can_cmd_encode(CMD_SEND_HOME_ID, channel, number / 100u, number % 100u, CMD_NULL);
 }
 
-static uint8_t get_rand_data(uint8_t range)
+static u8 working_pins(void)
 {
-    uint8_t rand_data;
-
-    srand(cpu_count);
-    rand_data = rand() % range + 1;
-    return rand_data;
+    return (POWER_HOME1_GPIO ? 0u : 1u) | (POWER_HOME2_GPIO ? 0u : 2u) |
+           (POWER_HOME3_GPIO ? 0u : 4u) | (POWER_HOME4_GPIO ? 0u : 8u);
 }
 
-static uint8_t send_status_count = 0;
+// B8 has an 800 ms window on the hall. Stagger both B9 replies, leaving
+// headroom for RX turnaround and UART transfer. Both slots are relative to B8.
+#define QUERY_CUTOFF_TICKS 70u
+static u16 query_started_ms;
+static u8 query_second_slot;
+
 static void send_monitor_status(void)
 {
-    // 首次回复和补发均有随机延迟。期间最后一路若已结束，不再上报忙。
-    if(Intercom.monitor_status != MONITOR_BUSY) {
-        send_status_count = 0;
+    u8 active = home_announced & home_working;
+    u16 elapsed = timer_now_ms() - query_started_ms;
+    u8 age, delay;
+
+    // Discard late callbacks even after the 8-bit switch clock has wrapped.
+    if(!active || elapsed >= QUERY_CUTOFF_TICKS * 10u) return;
+    if(!(active & working_pins())) {
+        // High, but not yet stable: neither assert busy nor lose the query
+        // on a short glitch. A confirmed last exit cancels TIMER3.
+        set_timer(TIMER3, TID_10mSEC, send_monitor_status);
         return;
     }
-
     send_can_cmd_encode(CMD_SEND_MONITOR_STATUS, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
-    if(send_status_count) {
-        uint8_t rand_data;
-        send_status_count--;
-        rand_data = get_rand_data(50);
-        set_timer(TIMER3, TID_10mSEC*rand_data, send_monitor_status);
+    if(query_second_slot) {
+        age = elapsed / 10u;
+        delay = query_second_slot > age + TID_20mSEC ? query_second_slot - age : TID_20mSEC;
+        query_second_slot = 0;
+        if(age + delay < QUERY_CUTOFF_TICKS) {
+            set_timer(TIMER3, delay, send_monitor_status);
+        }
     }
 }
 
 static void intercom_send_monitor_status(void)
 {
+    u8 seed = (u8)cpu_count;
+    u8 first;
 
-    if(Intercom.monitor_status == MONITOR_BUSY) {
-        uint8_t rand_data;
-        send_status_count = 1;
-        rand_data = get_rand_data(50);
-        set_timer(TIMER3, TID_10mSEC*rand_data, send_monitor_status);
+    if(!(home_announced & home_working)) {
+        kill_timer(TIMER3);
+        return;
+    }
+    // Boards with the same uptime and first slot split by address bits 4..6
+    // in the second round. These are collision reductions, not CAN arbitration.
+    query_started_ms = timer_now_ms();
+    first = 2u + 2u * ((base_address * 7u + seed) & 15u);
+    query_second_slot = 36u + 2u * ((base_address * 5u + (base_address >> 4) + seed) & 15u);
+    set_timer(TIMER3, first, send_monitor_status);
+}
+
+// Leave notifications yield to the whole query/routing transaction, not
+// just its first byte. A shorter hold must not truncate an existing B8 window.
+static void defer_notice(u8 ticks)
+{
+    u8 now = monitor_tick_10ms;
+    u8 age = now - guard_since;
+    if(age >= guard_ticks || guard_ticks - age < ticks) {
+        guard_since = now;
+        guard_ticks = ticks;
     }
 }
 
 static void sys_intercome_check(void)
 {
-    uint8_t cmd, data1, data2, data3, data4;
+    u8 cmd, data1, data2, data3, data4;
+    u16 number;
 
-    if(receive_can_cmd_decode(&cmd, &data1, &data2, &data3, &data4) == 1) {
+    if(receive_can_cmd_decode(&cmd, &data1, &data2, &data3, &data4) != 1) return;
+
+    // All boards hear each other. Only validated commands originating from
+    // the hall count as link presence, even when addressed to another board.
+    switch(cmd) {
+    case CMD_DIAL:
+        if(data1 > 9 || data2 > 9 || data3 > 9 || data4 > 9) break;
+        number = data1 * 1000u + data2 * 100u + data3 * 10u + data4;
+        if(!number) break;
         intercom_refresh_link_online();
-        switch(cmd) {
-        case CMD_DIAL:
-            intercom_receive_dial(data1, data2, data3, data4);
-            break;
-        case CMD_SET_HOME_ID:
-            intercom_receive_set_home_id(data1, data2, data3,data4);
-            break;
-        case CMD_READ_HOME_ID:
-            intercom_send_home_id(data1,data2);
-            break;
-        case CMD_READ_MONITOR_STATUS:
-            intercom_send_monitor_status();
-            break;
-        case CMD_ACK:
-            intercom_receive_ack(data1);
-            break;
-        case CMD_HEARTBEAT:
-            intercom_receive_heartbeat();
-            break;
-        }
+        defer_notice(ROOM_GUARD_TICKS);
+        intercom_receive_dial(number);
+        break;
+    case CMD_SET_HOME_ID:
+        number = ((u16)data2 << 8) | data3;
+        if(data1 < HOME_ID1 || data1 > HOME_ID4 || data4 > 127 || !number || number > 9999u) break;
+        intercom_refresh_link_online();
+        defer_notice(ROOM_GUARD_TICKS);
+        if(data4 == base_address) intercom_receive_set_home_id(data1, number);
+        break;
+    case CMD_READ_HOME_ID:
+        if(data1 < HOME_ID1 || data1 > HOME_ID4 || data2 > 127) break;
+        intercom_refresh_link_online();
+        defer_notice(ROOM_GUARD_TICKS);
+        intercom_send_home_id(data1, data2);
+        break;
+    case CMD_READ_MONITOR_STATUS:
+        intercom_refresh_link_online();
+        defer_notice(QUERY_GUARD_TICKS);
+        intercom_send_monitor_status();
+        break;
+    case CMD_ACK:
+        if(data1 != 0x01) break; // AA 00 is sent by a brancher.
+        intercom_refresh_link_online();
+        if(unlock_waiting() || monitor_waiting()) finish_ack_wait();
+        break;
+    case CMD_HEARTBEAT:
+        intercom_receive_heartbeat();
+        break;
+    case CMD_MONITOR_END:
+        defer_notice(QUERY_GUARD_TICKS);
+        break;
+    case CMD_UNLOCK_START:
+    case CMD_UNLOCK_END:
+        defer_notice(ROOM_GUARD_TICKS);
+        break;
     }
 }
-static LEVEL pre_status = HIGH_LEVEL;
-static uint8_t debounce_timer = 0;      // 防抖定时器ID
-static uint8_t debounce_flag = 0;       // 防抖处理标志
-static void unlock_debounce_timeout(void);
-/***********************************************************************
-@Function:    开锁事件检测（带100ms防抖）
-@Input:       (void)
-@Output:      (void)
-@Description: 检测UNLOCK_GPIO是否被拉低，低电平有开锁，高电平无开锁
-              增加100ms防抖处理，防止按键抖动误触发
-              只对低电平（开锁开始）进行防抖，高电平（开锁结束）立即响应
-@Author:      kevin
-@Date:        2021-08-24
-@Modified:    2025-12-7 增加防抖功能
-************************************************************************/
+
+static u8 debounce_flag;
+
+static void begin_unlock(u8 cmd)
+{
+    if(monitor_waiting()) {
+        if(Intercom.send_count) {
+            paused_monitor = Intercom.monitor_status;
+            paused_retries = Intercom.send_count;
+        }
+        finish_ack_wait();
+    }
+    Intercom.unlock_status = cmd == CMD_UNLOCK_START ? UNLOCK_START_WAIT_ACK : UNLOCK_END_WAIT_ACK;
+    Intercom.send_count = ACK_RETRIES;
+    send_can_cmd_encode(cmd, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+    set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
+}
+
+// Timer callbacks already run in the foreground. Do not queue a second
+// unlock event that could outlive the press or be lost in a full queue.
+static void unlock_debounce_timeout(void)
+{
+    if(!debounce_flag) return;
+    debounce_flag = 0;
+    if(!UNLOCK_GPIO && Intercom.unlock_status == UNLOCK_IDLE) {
+        begin_unlock(CMD_UNLOCK_START);
+    }
+}
+
 static void sys_unlock_check(void)
 {
-    Event event = {0};
-    
-    // 读取当前GPIO状态
-    LEVEL current_gpio = (UNLOCK_GPIO == 0) ? LOW_LEVEL : HIGH_LEVEL;
-    
-    // 处理高电平 -> 开锁结束（立即响应，不需要防抖）
-    if((current_gpio == HIGH_LEVEL) && (Intercom.unlock_status == UNLOCK_BUSY)) {
-        // 取消可能存在的防抖定时器
-        if(debounce_flag) {
-            kill_timer(TIMER0);
-            debounce_flag = 0;
-        }
-        
-        pre_status = HIGH_LEVEL;
-        event.type = EVENT_TYPE_UNLOCK_END;
-        msg_event_post(&event);
-        return;
-    }
-    
-    // 处理低电平 -> 开锁开始（需要防抖）
-    if((current_gpio == LOW_LEVEL) && (pre_status == HIGH_LEVEL) && 
-       (Intercom.unlock_status == UNLOCK_IDLE)) {
-        if(!debounce_flag) {
-            // 第一次检测到低电平，启动防抖定时器
+    if(!UNLOCK_GPIO) {
+        if(Intercom.unlock_status == UNLOCK_IDLE && !debounce_flag) {
             debounce_flag = 1;
             set_timer(TIMER0, TID_100mSEC, unlock_debounce_timeout);
         }
-    } else if(current_gpio == HIGH_LEVEL) {
-        // 当前是高电平，取消防抖
-        if(debounce_flag) {
-            kill_timer(TIMER0);
-            debounce_flag = 0;
-        }
+        return;
     }
-}
-
-/***********************************************************************
-@Function:    开锁防抖超时处理
-@Input:       (void)
-@Output:      (void)
-@Description: 防抖定时器超时后的处理，确认开锁事件
-@Author:      kevin
-@Date:        2023-11-15
-************************************************************************/
-static void unlock_debounce_timeout(void)
-{
-    Event event = {0};
-    
-    // 防抖定时器超时，确认开锁事件
     if(debounce_flag) {
-        // 检查当前GPIO状态是否仍为低电平
-        if((UNLOCK_GPIO == 0) && (pre_status == HIGH_LEVEL) && 
-           (Intercom.unlock_status == UNLOCK_IDLE)) {
-            // 确认开锁开始
-            pre_status = LOW_LEVEL;
-            event.type = EVENT_TYPE_UNLOCK_START;
-            msg_event_post(&event);
-        }
-        
-        // 重置防抖标志
+        kill_timer(TIMER0);
         debounce_flag = 0;
     }
-    
-    // 清除定时器
-    kill_timer(TIMER0);
-}
-
-
-
-static void home1_monitor_check(void)
-{
-    Event event = {0};
-
-    if(!POWER_HOME1_GPIO && home_monitor_sent[HOME_INDEX_1]==false) {
-        event.type = EVENT_TYPE_MONITOR_START;
-        event.arg1 = HOME_ID1;
-        msg_event_post(&event);
+    // Release immediately, cancelling even an unacknowledged B2 retry.
+    if(Intercom.unlock_status == UNLOCK_BUSY || Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
+        begin_unlock(CMD_UNLOCK_END);
     }
-
-//    if(!POWER_HOME1_GPIO && !AUDIO_VIDEO_CH1_GPIO) {
-//        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID1;
-//        msg_event_post(&event);
-//    } else if(POWER_HOME1_GPIO && AUDIO_VIDEO_CH1_GPIO) {
-//        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID1;
-//        msg_event_post(&event);
-//    }
 }
 
-static void home2_monitor_check(void)
+// Data: DIP address, sequence:6 | (channel - 1):2, room / 100, room % 100.
+// Sequence 63 is reserved: 0xFF is omitted by the existing UART encoder.
+static void send_monitor_frame(u8 cmd, u8 id)
 {
-    Event event = {0};
-
-    if(!POWER_HOME2_GPIO && home_monitor_sent[HOME_INDEX_2]==false) {
-        event.type = EVENT_TYPE_MONITOR_START;
-        event.arg1 = HOME_ID2;
-        msg_event_post(&event);
-    }
-
-//    if(!POWER_HOME2_GPIO && !AUDIO_VIDEO_CH2_GPIO) {
-//        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID2;
-//        msg_event_post(&event);
-//    } else if(POWER_HOME2_GPIO && AUDIO_VIDEO_CH2_GPIO) {
-//        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID2;
-//        msg_event_post(&event);
-//    }
-}
-
-static void home3_monitor_check(void)
-{
-    Event event = {0};
-
-    if(!POWER_HOME3_GPIO && home_monitor_sent[HOME_INDEX_3]==false) {
-        event.type = EVENT_TYPE_MONITOR_START;
-        event.arg1 = HOME_ID3;
-        msg_event_post(&event);
-    }
-
-//    if(!POWER_HOME3_GPIO && !AUDIO_VIDEO_CH3_GPIO) {
-//        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID3;
-//        msg_event_post(&event);
-//    } else if(POWER_HOME3_GPIO && AUDIO_VIDEO_CH3_GPIO) {
-//        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID3;
-//        msg_event_post(&event);
-//    }
-}
-
-static void home4_monitor_check(void)
-{
-    Event event = {0};
-
-    if(!POWER_HOME4_GPIO && home_monitor_sent[HOME_INDEX_4]==false) {
-        event.type = EVENT_TYPE_MONITOR_START;
-        event.arg1 = HOME_ID4;
-        msg_event_post(&event);
-    }
-
-//    if(!POWER_HOME4_GPIO && !AUDIO_VIDEO_CH4_GPIO) {
-//        event.type = EVENT_TYPE_OPEN_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID4;
-//        msg_event_post(&event);
-//    } else if(POWER_HOME4_GPIO && AUDIO_VIDEO_CH4_GPIO) {
-//        event.type = EVENT_TYPE_CLOSE_AUDIO_VIDEO;
-//        event.arg1 = HOME_ID4;
-//        msg_event_post(&event);
-//    }
-}
-
-static void home_monitor_end_check(void)
-{
-    Event event = {0};
-    int i;
-    if(Intercom.monitor_status != MONITOR_BUSY)
-        return ;
-    if(POWER_HOME1_GPIO && POWER_HOME2_GPIO && POWER_HOME3_GPIO && POWER_HOME4_GPIO) {
-        for(i = HOME_INDEX_1; i < HOME_INDEX_TOTAL; i++) {
-            home_monitor_sent[i] = false;
+    MONITOR_HOME *home = &homes[id];
+    if(home->address > 127 || !home->room || home->room > 9999u) {
+        if(cmd != CMD_MONITOR_LEAVE) {
+            send_can_cmd_encode(cmd, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
         }
-        event.type = EVENT_TYPE_MONITOR_END;
-        msg_event_post(&event);
-        Intercom.monitor_status = MONITOR_END_WAIT_ACK;
+        return;
     }
-    POWER_HOME1_GPIO ? (home_monitor_sent[HOME_INDEX_1] = false) : 0,
-    POWER_HOME2_GPIO ? (home_monitor_sent[HOME_INDEX_2] = false) : 0,
-    POWER_HOME3_GPIO ? (home_monitor_sent[HOME_INDEX_3] = false) : 0,
-    POWER_HOME4_GPIO ? (home_monitor_sent[HOME_INDEX_4] = false) : 0;
+    send_can_cmd_encode(cmd, home->address, (home->sequence << 2) | (id - 1u),
+                        home->room / 100u, home->room % 100u);
 }
 
-
-/***********************************************************************
-@Function:    监控事件检测
-@Input:       (void)
-@Output:      (void)
-@Description: 每个楼层分支器可以连接4个住宅home1-home4
-			  当有住宅监控时POWER_HOME_GPIO(home1-4)被拉低
-@Author:      kevin
-@Date:        2021-08-24
-************************************************************************/
 static void sys_monitor_check(void)
 {
-    home1_monitor_check();
-    home2_monitor_check();
-    home3_monitor_check();
-    home4_monitor_check();
-    home_monitor_end_check();
+    Event event = {0};
+    u8 now = monitor_tick_10ms;
+    u8 pins = working_pins();
+    u8 active = home_announced & home_working;
+    u8 id, mask;
+    MONITOR_HOME *home;
+
+    if(!pins && !home_sample && !home_working && !home_announced) {
+        return;
+    }
+    for(id = HOME_ID1; id <= HOME_ID4; ++id) {
+        mask = HOME_MASK(id);
+        home = &homes[id];
+        if((pins ^ home_sample) & mask) {
+            home->changed_at = now;
+        } else if(((pins ^ home_working) & mask) &&
+                  (u8)(now - home->changed_at) >= MONITOR_DEBOUNCE_TICKS) {
+            home_working ^= mask;
+            if(pins & mask) {
+                home_leaving &= ~mask;
+                // B3 may delay the last B5. Keep the old identity until a
+                // fresh B4 actually replaces it: this low may end first.
+                if(home_announced & mask) home_rejoined |= mask;
+            } else {
+                home_rejoined &= ~mask;
+            }
+        }
+    }
+    home_sample = pins;
+    if(active && !(home_announced & home_working)) {
+        kill_timer(TIMER3);
+    }
+
+    // Retire a stale B4 only after the same high debounce as BB/B5. Preserve
+    // its announced identity until the departure has been classified below.
+    if((Intercom.monitor_status == MONITOR_START_WAIT_ACK ||
+        paused_monitor == MONITOR_START_WAIT_ACK) && !(home_working & HOME_MASK(report_channel))) {
+        paused_monitor = MONITOR_IDLE;
+        if(!unlock_waiting()) finish_ack_wait();
+    }
+
+    // Only retire individual ports if another *reported* port is still low.
+    // A new/bouncing low must not swallow the last B5. No UART sends here.
+    if(pins & home_working & home_announced) {
+        for(id = HOME_ID1; id <= HOME_ID4; ++id) {
+            mask = HOME_MASK(id);
+            if((home_announced & mask) && !(home_working & mask)) {
+                home_announced &= ~mask;
+                home_leaving |= mask;
+                homes[id].left_at = now;
+            }
+        }
+    }
+
+    // The shared AA/TIMER2 transaction can only retain one B4 or B5 at a time.
+    if(EventQueueCont || debounce_flag || unlock_waiting() || monitor_waiting() || paused_monitor) {
+        return;
+    }
+    if(!home_working && !pins && home_announced) {
+        // Coalesce simultaneous exits into one board-idle B5. Never contend
+        // with its B8/B9 exchange by flushing leftover BB notifications.
+        for(id = HOME_ID1; id <= HOME_ID4; ++id) {
+            if(home_announced & HOME_MASK(id)) {
+                event.type = EVENT_TYPE_MONITOR_END;
+                event.arg1 = id;
+                if(!msg_event_post(&event)) {
+                    home_leaving = home_announced = 0;
+                }
+                return;
+            }
+        }
+    }
+    if(base_address > 127 || base_address != dip_switch_value) {
+        return;
+    }
+    for(id = HOME_ID1; id <= HOME_ID4; ++id) {
+        mask = HOME_MASK(id);
+        if((home_working & pins & mask) && (!(home_announced & mask) || (home_rejoined & mask))) {
+            event.type = EVENT_TYPE_MONITOR_START;
+            event.arg1 = id;
+            msg_event_post(&event);
+            return;
+        }
+    }
 }
 
-
-/***********************************************************************
-@Function:    楼层号事件检测
-@Input:       (void)
-@Output:      (void)
-@Description: 获取楼层分支器房号
-@Author:      kevin
-@Date:        2021-08-24
-***********************************************************************/
-static void sys_get_hoom_id(void)
+// One best-effort BB per departure. Never borrow an ACK, a timer or a retry
+// from unlock/monitor control. Check RX/TX even when a frame failed to decode.
+static void monitor_notice_check(void)
 {
-    uint8_t i;
-    for(i = 0; i < 4; i++) {
-        Intercom.home1_id[i] = UserData.home1_id[i];
-        Intercom.home2_id[i] = UserData.home2_id[i];
-        Intercom.home3_id[i] = UserData.home3_id[i];
-        Intercom.home4_id[i] = UserData.home4_id[i];
+    static u8 last_rx, quiet_since;
+    u8 now = monitor_tick_10ms;
+    u8 id, mask, wait;
+    MONITOR_HOME *home;
+
+    if((u8)(now - guard_since) >= guard_ticks) {
+        guard_ticks = 0;
+    }
+    if(!home_leaving) {
+        last_rx = UartClass.rx_in_index;
+        quiet_since = now;
+        return;
+    }
+    for(id = HOME_ID1; id <= HOME_ID4; ++id) {
+        mask = HOME_MASK(id);
+        if((home_leaving & mask) && (u8)(now - homes[id].left_at) >= NOTICE_LIFETIME_TICKS) {
+            home_leaving &= ~mask;
+        }
+    }
+    if(guard_ticks || EventQueueCont || !(home_sample & home_working & home_announced) ||
+       Intercom.monitor_status != MONITOR_BUSY || paused_monitor || Intercom.unlock_status != UNLOCK_IDLE ||
+       !UNLOCK_GPIO || debounce_flag || !RXD_GPIO || UartClass.tx_falg ||
+       UartClass.tx_in_index != UartClass.tx_out_index || UartClass.rx_in_index != UartClass.rx_out_index ||
+       last_rx != UartClass.rx_in_index) {
+        last_rx = UartClass.rx_in_index;
+        quiet_since = now;
+        return;
+    }
+    for(id = HOME_ID1; id <= HOME_ID4; ++id) {
+        mask = HOME_MASK(id);
+        if(!(home_leaving & mask) || (home_sample & mask)) {
+            continue;
+        }
+        home = &homes[id];
+        // 20 ms slots exceed a 10-byte frame at 9600 8N1. Mix the address
+        // and activation so boards powered on together do not all pick slot 0.
+        wait = 4u + 2u * ((home->address * 7u + (home->address >> 4) +
+                           home->sequence * 3u + id) % 23u);
+        if((u8)(now - home->left_at) < wait || (u8)(now - quiet_since) < wait) {
+            continue;
+        }
+        home_leaving &= ~mask;
+        quiet_since = now;
+        send_monitor_frame(CMD_MONITOR_LEAVE, id);
+        return;
     }
 }
 
@@ -561,12 +577,12 @@ static void sys_get_hoom_id(void)
 static void sys_event_check(void)
 {
     if(update_branch_target()) {
-        sys_get_hoom_id();
         sys_intercome_check();
     }
     sys_unlock_check();
     sys_monitor_check();
     sys_timer_check();
+    monitor_notice_check();
     brancher_link_status_check();
 }
 
@@ -579,112 +595,52 @@ static void sys_call_process(HOME_ID id)
     call_home(id);
 }
 
-static BOOL check_home_monitor_sent_reset(HOME_ID id)
-{
-    if(home_monitor_sent[id] == true) {
-        return false;
-    }
-    return true;
-
-}
 static void intercom_wait_ack(void)
 {
-
-    if (Intercom.send_count > 0) {
-        Intercom.send_count--;
-        if(Intercom.monitor_status == MONITOR_START_WAIT_ACK) {
-            send_can_cmd_encode(CMD_MONITOR_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-        } else if(Intercom.monitor_status == MONITOR_END_WAIT_ACK) {
-            send_can_cmd_encode(CMD_MONITOR_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-        }
-        if(Intercom.unlock_status == UNLOCK_START_WAIT_ACK) {
-            send_can_cmd_encode(CMD_UNLOCK_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-        } else if(Intercom.unlock_status == UNLOCK_END_WAIT_ACK) {
-            send_can_cmd_encode(CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-        }
-        set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
-    } else {
-        if((Intercom.monitor_status == MONITOR_START_WAIT_ACK) || (Intercom.monitor_status == MONITOR_END_WAIT_ACK)) {
-            Intercom.monitor_status = MONITOR_IDLE;
-        }
-        if((Intercom.unlock_status == UNLOCK_START_WAIT_ACK) || (Intercom.unlock_status == UNLOCK_END_WAIT_ACK)) {
-            Intercom.unlock_status = UNLOCK_IDLE;
-        }
+    if(!unlock_waiting() && paused_monitor) {
+        Intercom.monitor_status = paused_monitor;
+        Intercom.send_count = paused_retries;
+        paused_monitor = MONITOR_IDLE;
     }
-
-}
-
-/***********************************************************************
-@Function:    开锁事件处理
-@Input:       (void)
-@Output:      (void)
-@Description: 发送开锁指令到CAN总线
-@Author:      kevin
-@Date:        2021-08-26
-***********************************************************************/
-static void sys_unlock_start_process(void)
-{
-
-    Intercom.unlock_status = UNLOCK_START_WAIT_ACK;
-    Intercom.send_count = 3;
-    send_can_cmd_encode(CMD_UNLOCK_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+    if(!unlock_waiting() && !monitor_waiting()) return;
+    if(!Intercom.send_count) {
+        finish_ack_wait();
+        return;
+    }
+    --Intercom.send_count;
+    if(unlock_waiting()) {
+        send_can_cmd_encode(Intercom.unlock_status == UNLOCK_START_WAIT_ACK ?
+                            CMD_UNLOCK_START : CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+    } else {
+        send_monitor_frame(Intercom.monitor_status == MONITOR_START_WAIT_ACK ?
+                           CMD_MONITOR_START : CMD_MONITOR_END, report_channel);
+    }
     set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
 }
 
-
-/***********************************************************************
-@Function:    关锁事件处理
-@Input:       (void)
-@Output:      (void)
-@Description: 发送关锁指令到CAN总线
-@Author:      kevin
-@Date:        2021-08-26
-***********************************************************************/
-static void sys_unlock_end_process(void)
-{
-
-    Intercom.unlock_status = UNLOCK_END_WAIT_ACK;
-    Intercom.send_count = 3;
-    send_can_cmd_encode(CMD_UNLOCK_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-    set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
-}
-
-
-/***********************************************************************
-@Function:    监控事件处理
-@Input:       (HOME_ID) 房间监控事件
-@Output:      (void)
-@Description: 发送开始监控指令到CAN总线
-@Author:      kevin
-@Date:        2021-08-26
-***********************************************************************/
 static void sys_monitor_start_process(HOME_ID id)
 {
-    if(Intercom.monitor_status == MONITOR_IDLE||check_home_monitor_sent_reset(id)) {
-        home_monitor_sent[id] = true;
-        Intercom.monitor_status = MONITOR_START_WAIT_ACK;
-        Intercom.send_count = 3;
-        send_can_cmd_encode(CMD_MONITOR_START, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
-        set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
+    MONITOR_HOME *home = &homes[id];
+    home->address = base_address;
+    home->room = effective_room(id);
+    if(++home->sequence >= 63u) {
+        home->sequence = 0;
     }
-    //open_audio_video_ch(id);
+    home_rejoined &= ~HOME_MASK(id);
+    home_announced |= HOME_MASK(id);
+    report_channel = id;
+    Intercom.monitor_status = MONITOR_START_WAIT_ACK;
+    Intercom.send_count = ACK_RETRIES;
+    send_monitor_frame(CMD_MONITOR_START, report_channel);
+    set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
 }
 
-
-/***********************************************************************
-@Function:    监控事件处理
-@Input:       (void)
-@Output:      (void)
-@Description: 发送结束监控指令到CAN总线
-@Author:      kevin
-@Date:        2021-08-26
-***********************************************************************/
-static void sys_monitor_end_process(void)
+static void sys_monitor_end_process(HOME_ID id)
 {
-
-    Intercom.send_count = 3;
-    //close_audio_video_ch(TOTAL_HOME_ID);
-    send_can_cmd_encode(CMD_MONITOR_END, CMD_NULL, CMD_NULL, CMD_NULL, CMD_NULL);
+    report_channel = id;
+    Intercom.monitor_status = MONITOR_END_WAIT_ACK;
+    Intercom.send_count = ACK_RETRIES;
+    send_monitor_frame(CMD_MONITOR_END, report_channel);
     set_timer(TIMER2, TID_800mSEC, intercom_wait_ack);
 }
 
@@ -714,22 +670,16 @@ static void msg_event_process(Event* ev)
 {
     switch(ev->type) {
     case EVENT_TYPE_TIMER:
-        sys_timer_process(ev->arg1);
+        sys_timer_process(ev->arg1, ev->arg2);
         break;
     case EVENT_TYPE_CALL:
         sys_call_process(ev->arg1);
-        break;
-    case EVENT_TYPE_UNLOCK_START:
-        sys_unlock_start_process();
-        break;
-    case EVENT_TYPE_UNLOCK_END:
-        sys_unlock_end_process();
         break;
     case EVENT_TYPE_MONITOR_START:
         sys_monitor_start_process(ev->arg1);
         break;
     case EVENT_TYPE_MONITOR_END:
-        sys_monitor_end_process();
+        sys_monitor_end_process(ev->arg1);
         break;
     case EVENT_TYPE_OPEN_AUDIO_VIDEO:
         sys_open_audio_video_process(ev->arg1);
@@ -747,7 +697,7 @@ void msg_run(void)
     while(1) {
         WDTCR |= (0x01<<4);     //清除看门狗
         sys_event_check();
-        if(msg_event_get(&ev)) {
+        if(msg_event_get(&ev) == 1) {
             msg_event_process(&ev);
         }
     }
