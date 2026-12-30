@@ -112,6 +112,7 @@ extern MONITOR_VIEW intercom_monitor_poll(bool show_notice);
 extern CALL_STATUS intercom_call_poll(void);
 extern void intercom_call_cancel(void);
 extern bool intercom_call_mutes_keys(void);
+extern void intercom_release_prompt_amp(void);
 extern HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4]);
 extern void intercom_home_read_cancel(void);
 extern void intercom_event_detect(void);

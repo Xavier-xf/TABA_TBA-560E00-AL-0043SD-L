@@ -3,8 +3,10 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "audio_play_api.h"
 #include "layout_base.h"
 #include "gpio_control.h"
+#include "leo_audio_play.h"
 #include "uart.h"
 
 STR_DialClass DialClass;
@@ -14,6 +16,7 @@ static unsigned long long now = UINT32_MAX - 1000u;
 static unsigned char rx[10];
 static int remaining, dials, target, admin, queries, acks, beats, camera_starts, restores;
 static int lock_starts, lock_ends;
+static int amp_closes, card_pulses;
 static bool camera, mic, amp, visible, back_hint;
 static enum language lang = language_english;
 static char message_text[80], notice_text[80];
@@ -159,7 +162,7 @@ bool standby_timer_close(void) { return true; }
 bool standby_timer_reset(void) { return true; }
 bool camera_led_gpio_control(bool on) { return true; }
 bool camera_power_gpio_control(bool on) { camera_starts += on; camera = on; return true; }
-bool amplifier_gpio_control(bool on) { amp = on; return true; }
+bool amplifier_gpio_control(bool on) { amp_closes += !on; amp = on; return true; }
 bool mic_mute_gpio_control(bool on) { mic = on; return true; }
 bool intercom_open_door(bool on)
 {
@@ -1006,6 +1009,84 @@ static void test_unlock_frames(void)
     puts("PASS: only empty B2/B3 frames dispatch door commands and receive ACK");
 }
 
+// A registered card through the normal door reader. Let real intercom frames
+// arrive between the production prompt's start and finish callbacks.
+static void (*card_finish)(void);
+int uart_receive(int fd, char *buf, int len, int timeout)
+{
+    assert(fd == -1 && len == CARD_RAW_SIZE);
+    memset(buf, '!', len);
+    return len;
+}
+bool card_registered(const char *id) { return !strcmp(id, "ID:212121212121212121212121"); }
+bool card_open_door_pulse(void) { ++card_pulses; return true; }
+bool audio_play_init(audio_info *info, int num) { return true; }
+void amplifier_prepare_click(void) { assert(0 && "unexpected click"); }
+void audio_play_with_policy(int index, int vol, void (*start)(void), void (*finish)(void),
+                            enum audio_play_policy policy)
+{
+    assert(index == RING_SLOT_CARD_TONE && start && finish);
+    start();
+    card_finish = finish;
+}
+void audio_play(int index, int vol, void (*start)(void), void (*finish)(void))
+{
+    audio_play_with_policy(index, vol, start, finish, AUDIO_PLAY_NORMAL);
+}
+static void swipe_card(void)
+{
+    int before = card_pulses;
+    card_finish = NULL;
+    swiping_card_event_detect(-1);
+    assert(card_pulses == before + 1 && card_finish && amp);
+}
+
+static void test_card_prompt_amp(void)
+{
+    enter(123);
+    frame(CMD_ACK, 0);
+    report(CMD_MONITOR_START, 0, 1, 1, 123);
+    int before = amp_closes;
+    swipe_card();
+    card_finish();
+    tick(10000);
+    assert(visible && intercom_call_poll() == CALL_ACTIVE && amp && camera && mic);
+    assert(amp_closes == before);
+
+    back(); // X hides the UI, not the shared channel.
+    report(CMD_MONITOR_START, 1, 1, 1, 5);
+    swipe_card();
+    report(CMD_MONITOR_END, 0, 1, 1, 123);
+    assert(Intercom.status == INT_READ_MONITOR_STATUS);
+    card_finish();
+    assert(amp && amp_closes == before);
+    frame(CMD_SEND_MONITOR_STATUS, 1);
+    tick(1000);
+    swipe_card(); // Only the other board's monitor remains.
+    card_finish();
+    assert(!visible && Intercom.status == INT_TALK && amp && mic && camera && amp_closes == before);
+
+    report(CMD_MONITOR_END, 1, 1, 1, 5);
+    tick(800);
+    assert(!amp && amp_closes == before + 1);
+    tick(1999);
+    assert(!amp);
+    tick(1);
+    assert(amp);
+    swipe_card();
+    card_finish();
+    assert(!amp && Intercom.status == INT_IDLE);
+
+    tick(1000);
+    swipe_card();
+    frame(CMD_MONITOR_START, -1); // Monitoring began while the prompt was playing.
+    card_finish();
+    assert(amp && amp_closes == before + 2);
+    end_monitor();
+    tick(2000);
+    puts("PASS: card prompt releases idle amp but never cuts calls, monitoring or busy checks");
+}
+
 static void test_monitor_frames(void)
 {
     int before = queries, replies = acks;
@@ -1093,6 +1174,7 @@ int main(void)
 {
     layout_calling.init();
     test_normal();
+    test_card_prompt_amp();
     test_failures();
     test_cancel();
     test_redial_tone();

@@ -70,7 +70,7 @@ static void swiping_card_sound_play_start(void)
 
 static void swiping_card_sound_play_finish(void)
 {
-    amplifier_gpio_control(false);
+    intercom_release_prompt_amp();
 }
 
 /***

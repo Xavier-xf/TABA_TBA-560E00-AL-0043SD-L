@@ -8,6 +8,7 @@ trap 'rm -f "$bin"' EXIT
     -Werror=implicit-function-declaration -Werror=format -Wformat \
     -I"$app/include/api" -I"$app/include/anyka" -I"$app/system/layout" \
     -I"$app/system/src" -I"$app/system/ui" "$tests/test_calling.c" \
-    "$app/system/src/intercom.c" "$app/system/layout/language.c" \
+    "$app/system/src/intercom.c" "$app/system/src/swiping_card.c" \
+    "$app/system/src/leo_audio_play.c" "$app/system/layout/language.c" \
     "$app/system/layout/layout_calling.c" -o "$bin"
 ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$bin"

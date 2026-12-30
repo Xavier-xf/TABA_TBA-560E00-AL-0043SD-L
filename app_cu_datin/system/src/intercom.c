@@ -355,6 +355,16 @@ MONITOR_VIEW intercom_monitor_poll(bool show_notice)
 	return view;
 }
 
+void intercom_release_prompt_amp(void)
+{
+	// 提示音播放中可能收到 B4，判断和关闭必须与通道启停串行。
+	// B8 查询期间其他分支器可能仍在通话，B9 忙回复不会重新开功放。
+	pthread_mutex_lock(&intercom_lock);
+	if (Intercom.status != INT_TALK && Intercom.status != INT_READ_MONITOR_STATUS)
+		amplifier_gpio_control(false);
+	pthread_mutex_unlock(&intercom_lock);
+}
+
 static void intercom_talk_output_close_then_reopen_amp(void)
 {
 	monitor_session_close();
