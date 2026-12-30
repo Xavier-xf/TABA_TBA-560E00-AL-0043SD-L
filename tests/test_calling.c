@@ -311,6 +311,82 @@ static void test_existing_monitor(void)
     assert(!visible && camera); // The page timeout is not a forced remote disconnect.
     end_monitor();
 }
+
+static void test_monitor_after_call_timeout(void)
+{
+    // The local 120 s guard starts at B0, the channel guard at the last fresh B4.
+    enter(1);
+    frame(CMD_ACK, 0);
+    report(CMD_MONITOR_START, 0, 1, 1, 1);
+    tick(80000);
+    report(CMD_MONITOR_START, 0, 2, 1, 2);
+    tick(5000);
+    report(CMD_MONITOR_LEAVE, 0, 1, 1, 1);
+    tick(34999);
+    assert(visible && devices == 1 && !strcmp(message_text, "Monitoring ..."));
+    unsigned session = intercom_monitor_poll(false).session;
+    int sent = dials, before = queries, replies = acks, starts = camera_starts;
+    tick(1);
+    assert(!visible && !monitor_overlay_poll(NULL) && camera && mic && amp);
+    assert(!intercom_call_mutes_keys());
+    report(CMD_MONITOR_START, 0, 2, 1, 2); // retry, not a new viewer
+    assert(!monitor_overlay_poll(NULL) && camera_starts == starts);
+    tick(2000);
+    report(CMD_MONITOR_START, 0, 3, 1, 3);
+    assert(intercom_monitor_poll(false).session == session);
+    assert(monitor_overlay_poll(NULL) && !strcmp(message_text, "Monitoring ..."));
+    assert(devices == 2 && !*notice_text && !visible && camera && mic && amp);
+    assert(dials == sent && queries == before && acks == replies + 2);
+    report(CMD_MONITOR_LEAVE, 0, 2, 1, 2);
+    assert(monitor_overlay_poll(NULL) && devices == 1 && !strcmp(notice_text, "Unit 2 left"));
+    report(CMD_MONITOR_END, 0, 3, 1, 3);
+    tick(800);
+    assert(!monitor_overlay_poll(NULL) && !camera && queries == before + 1);
+
+    // M1 is still a called unit when M2 joins between the two deadlines.
+    enter(1);
+    frame(CMD_ACK, 0);
+    tick(1000);
+    report(CMD_MONITOR_START, 0, 1, 2, 1);
+    tick(118999);
+    tick(1);
+    assert(!visible && !monitor_overlay_poll(NULL) && camera);
+    tick(300);
+    report(CMD_MONITOR_START, 0, 2, 2, 2);
+    assert(monitor_overlay_poll(NULL) && devices == 2 && !strcmp(message_text, "Calling ..."));
+    report(CMD_MONITOR_LEAVE, 0, 1, 2, 1);
+    assert(monitor_overlay_poll(NULL) && devices == 1 && !strcmp(message_text, "Monitoring ..."));
+    report(CMD_MONITOR_END, 0, 2, 2, 2);
+    tick(800);
+    assert(!monitor_overlay_poll(NULL) && !camera);
+
+    // Timeout inside a cross-board B8 query. B9 is not a join. A fresh activation
+    // on the same port is, even if a lost BB means the total stays at one.
+    enter(1);
+    frame(CMD_ACK, 0);
+    report(CMD_MONITOR_START, 0, 1, 3, 1);
+    tick(90000);
+    report(CMD_MONITOR_START, 1, 1, 1, 5);
+    tick(29900);
+    report(CMD_MONITOR_END, 0, 1, 3, 1);
+    tick(99);
+    assert(visible && devices == 2 && intercom_monitor_poll(false).checking);
+    tick(1);
+    assert(!visible && !monitor_overlay_poll(NULL));
+    frame(CMD_SEND_MONITOR_STATUS, 1);
+    assert(!monitor_overlay_poll(NULL) && camera);
+    report(CMD_MONITOR_START, 1, 1, 2, 5);
+    assert(monitor_overlay_poll(NULL) && devices == 1 && !*notice_text);
+    assert(!strcmp(message_text, "Monitoring ..."));
+    assert(monitor_overlay_hide(NULL)); // explicit X still hides the entire session
+    report(CMD_MONITOR_START, 1, 2, 1, 6);
+    assert(!monitor_overlay_poll(NULL) && camera);
+    report(CMD_MONITOR_END, 1, 2, 1, 6);
+    tick(800);
+    assert(!monitor_overlay_poll(NULL) && !camera);
+    puts("PASS: fresh B4 after local 120 s timeout reopens monitoring; retries do not");
+}
+
 static void test_delayed_confirmation(void)
 {
     // A short session can already be over by the time AA 00 arrives.
@@ -1021,6 +1097,7 @@ int main(void)
     test_cancel();
     test_redial_tone();
     test_existing_monitor();
+    test_monitor_after_call_timeout();
     test_delayed_confirmation();
     test_partial_leave();
     test_remote_only();

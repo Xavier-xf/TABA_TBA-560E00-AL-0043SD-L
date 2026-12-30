@@ -132,6 +132,7 @@ typedef struct
 static struct
 {
 	unsigned int session;
+	unsigned int join_serial;
 	MONITOR_PORT ports[BRANCH_NUMBER_MAX][HOME_ID4];
 	MONITOR_DIAL dials[RECENT_DIALS];
 	unsigned int active_devices;
@@ -332,6 +333,7 @@ MONITOR_VIEW intercom_monitor_poll(bool show_notice)
 	pthread_mutex_lock(&intercom_lock);
 	MONITOR_VIEW view = {
 		.session = monitor.session,
+		.join_serial = monitor.join_serial,
 		.checking = Intercom.status == INT_READ_MONITOR_STATUS,
 		.has_called = monitor.called_devices != 0 ||
 					  (monitor.unidentified && outgoing.status == CALL_ACTIVE && !outgoing.identified),
@@ -472,6 +474,9 @@ static void intercom_monitor_frame(unsigned char cmd, unsigned char address, uns
 	Intercom.send_cmd(CMD_ACK, 0x01, CMD_NULL, CMD_NULL, CMD_NULL);
 	if (cmd == CMD_MONITOR_START && monitor_join(address, token, room))
 	{
+		// 在 B4 去重之后才递增，跨会话不清零。BB、B5 和 B9 不能唤起已退的页面。
+		if (++monitor.join_serial == 0)
+			++monitor.join_serial;
 		LOG_BLUE(">>> monitor start room=%u\n\r", room);
 		intercom_business_begin(INTERCOM_BUSINESS_LOCAL_RESPONSE);
 		intercom_monitor_start_process();

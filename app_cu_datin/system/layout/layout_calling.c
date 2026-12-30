@@ -7,7 +7,8 @@
 static bool unavailable_visible;
 static uint32_t unavailable_ms;
 static unsigned int overlay_session;
-static unsigned int hidden_session;
+static unsigned int hidden_session; // 手动收起整次会话
+static unsigned int last_call_join; // 呼叫页已显示到哪一次加入
 static STRING_ID shown_title;
 static unsigned int shown_room;
 static unsigned int shown_devices;
@@ -161,7 +162,11 @@ bool monitor_overlay_hide(WidgetShowCallback redraw)
 bool monitor_overlay_poll(WidgetShowCallback redraw)
 {
 	MONITOR_VIEW view = intercom_monitor_poll(true);
-	if (!view.session || hidden_session == view.session || (view.checking && view.session != overlay_session))
+	// 呼叫页从拨号起算 120 秒，公共通道从最近一次 B4 起算，退页时可能仍在使用。
+	// 自动退页后不重弹原画面；新加入可在同一会话重新显示，手动 X 仍生效。
+	bool shown_in_call = view.join_serial && view.join_serial == last_call_join;
+	if (!view.session || hidden_session == view.session || shown_in_call ||
+		(view.checking && view.session != overlay_session))
 	{
 		monitor_overlay_hide(redraw);
 		return false;
@@ -230,7 +235,8 @@ static void layout_calling_timer(void)
 	MONITOR_VIEW view = intercom_monitor_poll(active);
 	if (active && view.session)
 	{
-		hidden_session = view.session;
+		hidden_session = 0; // X 后重新拨号并进入活动状态，取代上一次手动收起
+		last_call_join = view.join_serial;
 		calling_view_display(view, CallingClass.call_object == CALL_GUARD);
 	}
 	else if (!view.checking)
