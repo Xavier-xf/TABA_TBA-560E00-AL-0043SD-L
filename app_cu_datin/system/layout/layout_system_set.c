@@ -4,6 +4,9 @@
 #include "key_diag.h"
 #include "gpio_control.h"
 
+static int error_ticks;
+static bool error_before_standby;
+
 /* 语言 */
 static void system_set_lang_icon_display(void)
 {
@@ -192,12 +195,10 @@ static void system_set_dialog_box_init(void)
 
 	position text2_pos = {{152, 140}, {40, 30}};
 	text_init(&font.text2, &text2_pos, 20);
-	font.text2.font_color = 0xFFFF0000;
 	font.string2 = font_str(STR_COMMON_YES);
 
 	position text3_pos = {{290, 140}, {40, 30}};
 	text_init(&font.text3, &text3_pos, 20);
-	font.text3.font_color = 0xFFFFFFFF;
 	font.string3 = font_str(STR_COMMON_NO);
 
 	widget_dialog_box_init(SystemSetClass.dialog_box,
@@ -242,23 +243,62 @@ static void system_set_dialog_display(void)
 {
 	if (SystemSetClass.cur_focus.layer == SYSTEM_SET_RESET_LAYER)
 	{
+		STR_DialogFont *font = &SystemSetClass.dialog_box->font;
+		bool yes = SystemSetClass.sure == SYSTEM_SET_SURE_YES_FOUCUS;
+		font->text2.font_color = yes ? 0xFFFF0000 : 0xFFFFFFFF;
+		font->text3.font_color = yes ? 0xFFFFFFFF : 0xFFFF0000;
 		ClearScreen();
-		widget_dialog_box_display(SystemSetClass.dialog_box);
+		icon_display(&SystemSetClass.dialog_box->box);
 		system_set_focus_icon_display();
-
-		STR_DialogFont font = {{0}, {0}, {0}, NULL, NULL, NULL};
-		position text2_pos = {{152, 140}, {40, 30}};
-		text_init(&font.text2, &text2_pos, 20);
-		font.text2.font_color = 0xFFFF0000;
-		font.string2 = font_str(STR_COMMON_YES);
-
-		position text3_pos = {{290, 140}, {40, 30}};
-		text_init(&font.text3, &text3_pos, 20);
-		font.text3.font_color = 0xFFFFFFFF;
-		font.string3 = font_str(STR_COMMON_NO);
-		text_display(&font.text2, font.string2);
-		text_display(&font.text3, font.string3);
+		text_display(&font->text1, font->string1);
+		text_display(&font->text2, font->string2);
+		text_display(&font->text3, font->string3);
 	}
+}
+
+static void system_set_show_main(void)
+{
+	SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
+	SystemSetClass.sure = SYSTEM_SET_SURE_NO_FOUCUS;
+	ClearScreen();
+	SystemSetClass.widget_show.icon();
+	SystemSetClass.widget_show.font();
+	SystemSetClass.widget_show.focus();
+}
+
+static bool system_set_save_language(void)
+{
+	if (get_int_conf(LANGUAGE) == language_get())
+		return true;
+	int result;
+	KD_STAGE(KD_CONFIG_SAVE, result = set_int_conf(LANGUAGE, language_get()));
+	if (result == 0)
+		return true;
+	// 以重新核对过的实际配置为准，不把预览当成已保存值。
+	language_set(get_int_conf(LANGUAGE));
+	font_file_reload();
+	system_set_logo_refresh();
+	settings_error_display(STR_RFID_ERROR);
+	error_ticks = 45;
+	return false;
+}
+
+static void system_set_leave_language(void)
+{
+	SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
+	if (system_set_save_language())
+	{
+		system_set_lang_bracket_icon_display();
+		display_current_system_set_focus();
+	}
+}
+
+static void system_set_standby(void)
+{
+	if (SystemSetClass.cur_focus.layer == SYSTEM_SET_LANG_LAYER && !system_set_save_language())
+		error_before_standby = true;
+	else
+		goto_layout_standby();
 }
 
 static void goto_prev_system_set_main_focus(void)
@@ -280,6 +320,8 @@ static void goto_next_system_set_main_focus(void)
 /* key [up] */
 static void system_set_key_up_up(void)
 {
+	if (error_ticks)
+		return;
 
 	if (SystemSetClass.cur_focus.layer == SYSTEM_SET_MAIN_LAYER)
 	{
@@ -311,6 +353,8 @@ static void system_set_key_up_up(void)
 /* key [down] */
 static void system_set_key_down_up(void)
 {
+	if (error_ticks)
+		return;
 
 	if (SystemSetClass.cur_focus.layer == SYSTEM_SET_MAIN_LAYER)
 	{
@@ -342,6 +386,8 @@ static void system_set_key_down_up(void)
 /* key [*] */
 static void system_set_key_star_up(void)
 {
+	if (error_ticks)
+		return;
 	if (SystemSetClass.cur_focus.layer == SYSTEM_SET_MAIN_LAYER)
 	{
 		SystemSetClass.cur_focus.main = LANGUAGE_SET_FOCUS;
@@ -349,28 +395,17 @@ static void system_set_key_star_up(void)
 	}
 	else if (SystemSetClass.cur_focus.layer == SYSTEM_SET_RESET_LAYER)
 	{
-		SystemSetClass.sure = SYSTEM_SET_SURE_YES_FOUCUS;
-		SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
-		ClearScreen();
-		SystemSetClass.widget_show.icon();
-		SystemSetClass.widget_show.font();
-		SystemSetClass.widget_show.focus();
+		system_set_show_main();
 	}
 	else
-	{
-		clear_prev_system_set_focus();
-		if (SystemSetClass.cur_focus.layer == SYSTEM_SET_LANG_LAYER)
-		{
-			SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
-			system_set_lang_bracket_icon_display();
-		}
-		display_current_system_set_focus();
-	}
+		system_set_leave_language();
 }
 
 /* key ring */
 static void system_set_key_ring_up(void)
 {
+	if (error_ticks)
+		return;
 	clear_prev_system_set_focus();
 	if (SystemSetClass.cur_focus.layer == SYSTEM_SET_MAIN_LAYER)
 	{
@@ -380,6 +415,7 @@ static void system_set_key_ring_up(void)
 		}
 		else if (SystemSetClass.cur_focus.main == SYSTEM_SET_RESET_FOCUS)
 		{
+			SystemSetClass.sure = SYSTEM_SET_SURE_NO_FOUCUS;
 			SystemSetClass.cur_focus.layer = SYSTEM_SET_RESET_LAYER;
 			ClearScreen();
 			system_set_dialog_box_init();
@@ -400,15 +436,7 @@ static void system_set_key_ring_up(void)
 	{
 		if (SystemSetClass.cur_focus.layer == SYSTEM_SET_LANG_LAYER)
 		{
-			LOG_BLUE("lag -> main \n");
-			if (get_int_conf(LANGUAGE) != language_get())
-			{
-				KD_STAGE(KD_CONFIG_SAVE, set_int_conf(LANGUAGE, language_get()));
-				KD_STAGE(KD_USER_SAVE, user_data_save());
-			}
-			SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
-			system_set_lang_bracket_icon_display();
-			display_current_system_set_focus();
+			system_set_leave_language();
 		}
 		else if (SystemSetClass.cur_focus.layer == SYSTEM_SET_RESET_LAYER)
 		{
@@ -419,12 +447,7 @@ static void system_set_key_ring_up(void)
 			}
 			else
 			{
-				SystemSetClass.sure = SYSTEM_SET_SURE_YES_FOUCUS;
-				SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
-				ClearScreen();
-				SystemSetClass.widget_show.icon();
-				SystemSetClass.widget_show.font();
-				SystemSetClass.widget_show.focus();
+				system_set_show_main();
 			}
 		}
 	}
@@ -448,6 +471,11 @@ static void layout_system_set_enter(void)
 {
 	LOG_WHITE(">>> enter layout system set \n\r");
 
+	error_ticks = 0;
+	error_before_standby = false;
+	SystemSetClass.cur_focus.layer = SYSTEM_SET_MAIN_LAYER;
+	SystemSetClass.sure = SYSTEM_SET_SURE_NO_FOUCUS;
+	standby_timer_open(0, system_set_standby);
 	KD_STAGE(KD_ICON, SystemSetClass.widget_show.icon());
 	KD_STAGE(KD_FONT, SystemSetClass.widget_show.font());
 	KD_STAGE(KD_WIDGET, SystemSetClass.widget_show.focus());
@@ -458,12 +486,24 @@ static void layout_system_set_quit(void)
 {
 	LOG_WHITE(">>> quit layout system set \n\r");
 
+	standby_timer_open(0, goto_layout_standby);
+	// 意外切页（例如硬件复位键）不延用尚未确认的预览。
 	if (get_int_conf(LANGUAGE) != language_get())
-		KD_STAGE(KD_CONFIG_SAVE, set_int_conf(LANGUAGE, language_get()));
+	{
+		language_set(get_int_conf(LANGUAGE));
+		font_file_reload();
+	}
 }
 
 static void layout_system_set_timer(void)
 {
+	if (error_ticks && --error_ticks == 0)
+	{
+		if (error_before_standby)
+			goto_layout_standby();
+		else
+			system_set_show_main();
+	}
 }
 STR_WidgetDialogBox SystemSetDialgBox;
 STR_SystemSetClass SystemSetClass = {
@@ -471,7 +511,7 @@ STR_SystemSetClass SystemSetClass = {
 	&SystemSetDialgBox,
 	system_set_key_register,
 	{LANGUAGE_SET_FOCUS, SYSTEM_SET_MAIN_LAYER},
-	SYSTEM_SET_SURE_YES_FOUCUS};
+	SYSTEM_SET_SURE_NO_FOUCUS};
 
 layout layout_system_set = {
 	.init = layout_system_set_init,

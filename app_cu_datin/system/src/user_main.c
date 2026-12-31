@@ -5,12 +5,10 @@
 #include "os_sys_api.h"
 #include "file_api.h"
 #include "leo_audio_play.h"
-#include "iic_touch_key.h"
 #include "ui_api.h"
 #include "rom.h"
 #include "layout_base.h"
 #include "gpio_api.h"
-#include "uart.h"
 #include "watchdog.h"
 #include "rtc_sync.h"
 #include "key_diag.h"
@@ -96,7 +94,7 @@ static void system_script_init(void)
         printf("ak_gui.ko already loaded\n");
     }
     
-    system("hwclock -s"); // 从硬件时钟设置系统时间
+    rtc_sync_load(); // 开机读钟失败不能让后台用未校准的 SYS 覆盖 RTC
 }
 
 
@@ -118,11 +116,7 @@ static void system_init(void)
 #endif
 	leo_audio_play_init();
 	os_evnet_init();
-	iic_touch_key_init();		// 按键板
-	intercom_uart_init();		// 
-	swiping_card_uart_init();	// 刷卡
 	rtc_sync_start();
-	reset_button_init();		// 重置按钮
 
 	if(strcmp(VERSION_STATE, "dev") != 0)
 	{

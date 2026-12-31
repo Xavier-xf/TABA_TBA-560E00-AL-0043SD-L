@@ -108,6 +108,9 @@ const char *multi_lingual[STR_TOTAL][language_total] =
 		{"Monitoring ...", "در حال مشاهده ..."},
 		{"Unit %u left", "واحد %u خارج شد"},
 		{"Active devices:", "مانیتورهای فعال:"},
+		{"Index not saved", "فهرست ذخیره نشد"},
+		{"Enter the year first", "ابتدا سال را وارد کنید"},
+		{"Time set. RTC not verified", "ساعت تنظیم شد. ساعت سخت افزاری تایید نشد"},
 };
 
 void *font_str(STRING_ID str_id)

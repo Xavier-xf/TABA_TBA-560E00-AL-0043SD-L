@@ -81,6 +81,7 @@ static void report(unsigned cmd, unsigned addr, unsigned ch, unsigned seq, unsig
     extended(cmd, addr, (seq << 2) | (ch - 1), room / 100, room % 100, false);
 }
 static void restore(void) { ++restores; }
+static bool boot_error;
 
 static void tick(unsigned ms)
 {
@@ -104,6 +105,12 @@ void os_layout_goto(const layout *p)
 void dial_home_id_init(void) { memset(DialClass.home_id, 0, sizeof DialClass.home_id); }
 bool text_display(text *t, const char *s)
 {
+    if (t->pos.point.y == 227) return true; // boot version
+    if (t->pos.point.y == 173) {
+        assert(!strcmp(s, font_str(STR_HOME_ID_SET_FAIL)));
+        boot_error = true;
+        return true;
+    }
     assert(strcmp(s, "No Answer") && strcmp(s, "Connected") && strcmp(s, "Ringing..."));
     if (!strcmp(s, font_str(STR_CALLING_BACK))) back_hint = true;
     else if (t->pos.point.y < 36) {
@@ -133,7 +140,7 @@ bool text_display(text *t, const char *s)
 bool gui_erase(const position *p, unsigned int c)
 {
     bool full = p->vector.width == 480 && p->vector.height == 272;
-    assert(full || p->point.y + p->vector.height <= 145);
+    assert(full || p->point.y == 270 || p->point.y + p->vector.height <= 145);
     if (full || (p->point.y == 8 && p->vector.height == 36 && !c)) {
         badge_label = false;
         devices = 0;
@@ -144,6 +151,7 @@ bool gui_erase(const position *p, unsigned int c)
 bool text_init(text *t, const position *p, int size) { *t = (text){.pos = *p, .font_size = size}; return true; }
 bool icon_init(icon *i, const position *p, const resource *r)
 {
+    if (r->id == ROM_R_IMG_TB_LG_PNG) return true;
     assert(p->point.y + p->vector.height <= TABA_LOGO_Y && r->id == ROM_R_IMG_CALL_PAGE_STAR_ICON_PNG);
     return true;
 }
@@ -788,6 +796,39 @@ static void test_board_counts(void)
     puts("PASS: per-board idle clears all its ports, concurrent same-number B4 replies, no premature title switch");
 }
 
+static void test_early_x(void)
+{
+    // X after B0 but before AA, after AA, or after B4. Only this dial is hidden.
+    for (unsigned step = 0; step < 6; ++step) {
+        enter(1);
+        tick(50);
+        if (step == 0 || step >= 4) back();
+        if (step < 4) frame(CMD_ACK, 0);
+        if (step == 1 || step == 3) back();
+        unsigned room = step == 3 ? 2 : 1;
+        tick(100);
+        report(CMD_MONITOR_START, 0, room, step, room);
+        if (step == 2) back();
+        assert(!visible && camera && mic && Intercom.status == INT_TALK);
+        assert(monitor_overlay_poll(NULL) == (step == 3));
+        if (step == 4) frame(CMD_ACK, 0); // B4 before the late ACK
+        tick(320);
+        assert(monitor_overlay_poll(NULL) == (step == 3 || step == 5));
+        if (step == 3 || step == 5) assert(!strcmp(message_text, "Monitoring ..."));
+        report(CMD_MONITOR_START, 0, 3, step, 3);
+        assert(monitor_overlay_poll(NULL) == (step == 3 || step == 5));
+        report(CMD_MONITOR_END, 0, 3, step, 3);
+        tick(850);
+        assert(!monitor_overlay_poll(NULL) && !camera);
+        report(CMD_MONITOR_START, 0, 1, step + 1, 1);
+        assert(monitor_overlay_poll(NULL) && !strcmp(message_text, "Monitoring ..."));
+        report(CMD_MONITOR_END, 0, 1, step + 1, 1);
+        tick(850);
+        assert(!monitor_overlay_poll(NULL) && !camera);
+    }
+    puts("PASS: early X survives AA/B4 reordering without hiding other or subsequent monitoring");
+}
+
 static void test_dial_handover(void)
 {
     // The old monitor's B8 times out before a newly matched unit sends B4.
@@ -1170,6 +1211,68 @@ static void test_address_capacity(void)
     puts("PASS: sustained BB traffic does not starve the master heartbeat");
 }
 
+// A failed recovery or unreadable configuration must not start the business threads.
+static bool can_resume, can_load;
+static bool bus_ready, data_ready, layout_ready, card_ready;
+bool factory_reset_resume(void)
+{
+    assert(!camera && !amp && !mic && !bus_ready);
+    return can_resume;
+}
+ConfigStatus user_configure_init(void)
+{
+    assert(can_resume && !bus_ready && !card_ready);
+    return can_load ? CONFIG_READY : CONFIG_UNAVAILABLE;
+}
+bool back_light_gpio_control(bool on) { return on; }
+void intercom_uart_init(void)
+{
+    assert(!camera && !amp && !mic && !bus_ready);
+    bus_ready = true;
+}
+void bg_img_init(void) {}
+bool user_data_init(void)
+{
+    assert(bus_ready && !card_ready);
+    report(CMD_MONITOR_START, 0, 1, 50, 1);
+    assert(camera && amp && mic);
+    data_ready = true;
+    return true;
+}
+void card_id_data_init(void)
+{
+    tick(800);
+    report(CMD_MONITOR_START, 0, 1, 50, 1);
+    card_ready = true;
+}
+void layout_init(void) { assert(data_ready && card_ready); layout_ready = true; }
+void font_file_reload(void) {}
+void reset_button_init(void) { assert(layout_ready); }
+void iic_touch_key_init(void) { assert(layout_ready); }
+void swiping_card_uart_init(void) { assert(layout_ready && card_ready); }
+static void test_boot(void)
+{
+    int starts = camera_starts, before = acks;
+    camera = mic = amp = true;
+    lang = language_english;
+    for (int i = 0; i < 2; ++i) {
+        can_resume = i;
+        boot_error = false;
+        layout_logo.enter();
+        layout_logo.timer();
+        assert(boot_error && !bus_ready && !card_ready && !data_ready && !layout_ready);
+    }
+    can_load = true;
+    layout_logo.enter();
+    assert(layout_ready && camera && amp && mic && Intercom.status == INT_TALK);
+    assert(camera_starts == starts + 1 && acks == before + 2);
+    assert(monitor_overlay_poll(NULL) && devices == 1 && !strcmp(message_text, "Monitoring ..."));
+    report(CMD_MONITOR_END, 0, 1, 50, 1);
+    tick(810);
+    assert(!monitor_overlay_poll(NULL) && !camera && !mic);
+    puts("PASS: failed boots stay blocked; early B4 and retry survive index and card loading");
+}
+
 int main(void)
 {
     layout_calling.init();
@@ -1193,8 +1296,10 @@ int main(void)
     test_call_sources();
     test_board_counts();
     test_dial_handover();
+    test_early_x();
     test_unknown_totals();
     test_guard_and_language();
+    test_boot();
     puts("PASS: call UI, ACK/monitor isolation, X/redial, guard, timeouts and Persian");
     return 0;
 }

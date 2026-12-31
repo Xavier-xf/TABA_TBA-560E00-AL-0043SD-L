@@ -376,6 +376,11 @@ static void password_error_status_font_display(void)
 					display_delay_message(delay_seconds);
 				}
 			}
+			else if (PasswordClass.password_status == PASSWORD_SAVE_FAILED)
+			{
+				password_empty_row(PasswordClass.cur_focus);
+				password_status_display(font_str(STR_RFID_ERROR));
+			}
 			else if (PasswordClass.password_status == PASSWORD_SUCCESS)
 			{
 				password_reset_current_lockout();
@@ -709,6 +714,8 @@ static void password_key9_up(void)
  *********************************************************************************************************/
 static void password_key_star_down(void)
 {
+	if (PasswordClass.password_status == PASSWORD_SAVE_FAILED)
+		return;
 	/* Only new DOWN events reach this handler. Releasing the entry key is harmless. */
 	if (PasswordClass.trigger_mode == INPUT_UNLOCK || PasswordClass.trigger_mode == INPUT_SETTING)
 	{
@@ -744,9 +751,23 @@ static void password_key_star_down(void)
  * 返 回 值 : 无
  * 备    注 : 根据不同触发模式验证密码，处理解锁/修改密码逻辑
  *********************************************************************************************************/
+static void password_save_current(enum sys_conf field)
+{
+	if (set_string_conf(field, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1) != 0)
+	{
+		// 保存失败不是校验失败，留在当前输入行供重试。
+		PasswordClass.password_status = PASSWORD_SAVE_FAILED;
+		return;
+	}
+	password_reset_current_lockout();
+	password_dialog_number_init();
+	PasswordClass.password_status = PASSWORD_SUCCESS;
+}
+
 static void password_key_ring_up(void)
 {
-	if (PasswordClass.password_status == PASSWORD_SUCCESS || PasswordClass.password_status == PASSWORD_WELLCOME)
+	if (PasswordClass.password_status == PASSWORD_SUCCESS || PasswordClass.password_status == PASSWORD_WELLCOME ||
+		PasswordClass.password_status == PASSWORD_SAVE_FAILED)
 		return;
 	if (password_delay_active())
 	{
@@ -793,14 +814,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_UNLOCK:
 		if (check_password() == true)
 		{
-			password_reset_current_lockout();
-			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
-			memset(PasswordClass.new_password, 0, 15);
-			strcpy(PasswordClass.new_password, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			set_string_conf(UNLOCK_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			password_dialog_number_init();
-
-			PasswordClass.password_status = PASSWORD_SUCCESS;
+			password_save_current(UNLOCK_PASSWORD);
 		}
 		else
 		{
@@ -810,10 +824,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_UNLOCK_AGAIN:
 		if (check_password() == true)
 		{
-			password_reset_current_lockout();
-			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
-			set_string_conf(UNLOCK_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			PasswordClass.password_status = PASSWORD_SUCCESS;
+			password_save_current(UNLOCK_PASSWORD);
 		}
 		else
 		{
@@ -835,13 +846,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_SETTING:
 		if (check_password() == true)
 		{
-			password_reset_current_lockout();
-			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
-			memset(PasswordClass.new_password, 0, 15);
-			strcpy(PasswordClass.new_password, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			set_string_conf(SET_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			password_dialog_number_init();
-			PasswordClass.password_status = PASSWORD_SUCCESS;
+			password_save_current(SET_PASSWORD);
 		}
 		else
 		{
@@ -851,10 +856,7 @@ static void password_key_ring_up(void)
 	case INPUT_NEW_SETTING_AGAIN:
 		if (check_password() == true)
 		{
-			password_reset_current_lockout();
-			LOG_WHITE("=== PASSWORD SUCCESS - reset error count to 0 ===\n");
-			set_string_conf(SET_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			PasswordClass.password_status = PASSWORD_SUCCESS;
+			password_save_current(SET_PASSWORD);
 		}
 		else
 		{
@@ -876,11 +878,7 @@ static void password_key_ring_up(void)
 	case INPUT_FIRST_UNLOCK_AGAIN:
 		if (check_password() == true)
 		{
-			password_reset_current_lockout();
-			LOG_WHITE("=== FIRST UNLOCK PASSWORD SET SUCCESS ===\n");
-			set_string_conf(UNLOCK_PASSWORD, PasswordClass.dialog_box[PasswordClass.cur_focus]->font.string1);
-			password_dialog_number_init();
-			PasswordClass.password_status = PASSWORD_SUCCESS;
+			password_save_current(UNLOCK_PASSWORD);
 		}
 		else
 		{

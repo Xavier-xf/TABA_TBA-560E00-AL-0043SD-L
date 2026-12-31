@@ -5,6 +5,7 @@
 #include "layout_base.h"
 #include "gpio_control.h"
 #include "uart.h"
+#include "room_index.h"
 
 STR_UserData UserData;
 STR_DialClass DialClass;
@@ -15,6 +16,7 @@ static void (*keys[KEY_INDEX_TOTAL])(void);
 static unsigned long long now;
 static int written_channel, written_room, logo_visible;
 static int count, saves, exits, reads, writes, beats;
+static bool popup, fail_save, index_error;
 static unsigned char rx[16], channel, address;
 static int remaining, expected_address, guard_number;
 static char status[64], retry[64], title_label[64], title_num[16], prompt[64], limit_msg[96];
@@ -417,12 +419,83 @@ static void test_room_save(void)
     puts("PASS: T08/T09/T10 validation, readback, quick edits, timeout, retry, confirmation and cancellation");
 }
 
+static void next_board(int number)
+{
+    keys[KEY_INDEX_STAR]();
+    assert(page == &layout_OutPUT);
+    now += 500;
+    enter(number);
+}
+
+static bool known(int room)
+{
+    for (int i = 0; i < count; ++i) if (UserData.home_id[i] == room) return true;
+    return false;
+}
+
+static void test_sources(void)
+{
+    UserData.home_id[count++] = 700; // no source in the previous format
+    enter(1); read_four(99,2,3,4);
+    next_board(2); read_four(5,6,7,8);
+    type_digits("99"); keys[KEY_INDEX_POUND]();
+    assert(HomeIdSetClass.layer == LAYER_DIALOG && !writes);
+    keys[KEY_INDEX_POUND]();
+    acknowledge_write(); read_four(99,6,7,8);
+    next_board(1); read_four(99,2,3,4);
+    type_digits("98"); keys[KEY_INDEX_POUND]();
+    acknowledge_write(); read_four(98,2,3,4);
+    assert(known(99) && known(98) && known(700));
+    next_board(3); read_four(9,10,11,12);
+    type_digits("99"); keys[KEY_INDEX_POUND]();
+    assert(HomeIdSetClass.layer == LAYER_DIALOG && writes == 2);
+    keys[KEY_INDEX_STAR]();
+    next_board(4); read_four(13,14,15,16);
+    type_digits("88"); keys[KEY_INDEX_POUND]();
+    assert(written_room == 88);
+    next_board(4); // X after B1, before readback
+    read_four(88,14,15,16);
+    assert(!known(13) && known(88) && known(700));
+    type_digits("13"); keys[KEY_INDEX_POUND]();
+    assert(writes == 4 && written_room == 13);
+    fail_save = true;
+    acknowledge_write(); read_four(13,14,15,16);
+    assert(HomeIdSetClass.set_status == HOME_ID_SET_STATUS_SUCCESS && index_error);
+    assert(known(88) && !known(13));
+    fail_save = false;
+    next_board(4); read_four(13,14,15,16);
+    assert(known(13) && !known(88) && !index_error);
+    // A refresh moves two original slots at once; do not remove an ID still on this board.
+    next_board(4); read_four(14,13,15,16);
+    assert(known(13) && known(14) && known(700));
+    next_board(2); read_four(5,6,7,8);
+    assert(!known(99) && known(98));
+    for (int i = 0; i < 2; ++i) {
+        lang = i ? language_persian : language_english;
+        next_board(1); read_four(98,2,3,4);
+        type_digits("3100"); keys[KEY_INDEX_POUND]();
+        assert(popup);
+        now += 500;
+        keys[KEY_INDEX_RING]();
+        assert(!popup && logo_visible);
+        if (i) { tick(300); tick(300); }
+        else read_four(98,2,3,4);
+        for (int t = 0; t < 45; ++t) tick(31);
+        assert(!popup && logo_visible && HomeIdSetClass.set_status == HOME_ID_SET_STATUS_NONE);
+    }
+    puts("PASS: shared and stale room sources, isolated local save failure, limit popup and bell");
+}
+
 int main(int argc, char **argv)
 {
     layout_OutPUT.init();
     layout_home_id_set.init();
     page = &layout_OutPUT;
     page->enter();
+    if (argc > 1 && !strcmp(argv[1], "--sources")) {
+        test_sources();
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "--save")) {
         test_room_save();
         return 0;
@@ -445,8 +518,15 @@ int main(int argc, char **argv)
     type_digits("249");
     keys[KEY_INDEX_POUND]();
     assert(page == &layout_OutPUT && OutPUTClass.cur_focus.main == OUPUT_UNIT_FOCUS);
+    guard_number = 249;
     type_digits("102");
+    fail_save = true;
     keys[KEY_INDEX_POUND]();
+    assert(OutPUTClass.cur_focus.status == OUTPUT_STATUS_ERROR && guard_number == 249);
+    for (int i = 0; i < 41; ++i) page->timer();
+    fail_save = false;
+    keys[KEY_INDEX_POUND]();
+    assert(OutPUTClass.cur_focus.status == OUTPUT_STATUS_SUCCESS);
     assert(guard_number == 102 && !reads && !writes);
     for (int i = 0; i < 41; ++i) page->timer();
     enter(3);
@@ -628,12 +708,15 @@ bool text_display(text *t, const char *s)
     if (page != &layout_home_id_set) return true;
     if (t->pos.point.x == 16 && t->pos.point.y == 168) {
         assert(t->pos.vector.width == 448 && t->font_color == 0xFFFED606);
+        popup = true;
         snprintf(limit_msg, sizeof(limit_msg), "%s", s);
     } else if (t->pos.point.x == 380 && t->pos.point.y == 15) {
         assert(t->pos.point.x >= status_area.point.x + status_area.vector.width);
         assert(t->pos.vector.width == 92 && t->pos.vector.height == 40);
         if (!strcmp(s, font_str(STR_HOME_ID_SET_BUSY))) assert(t->font_color == 0xFFFED606);
         snprintf(prompt, sizeof(prompt), "%s", s);
+    } else if (!strcmp(s, font_str(STR_LOCAL_INDEX_ERROR))) {
+        index_error = true;
     } else if (!strcmp(s, font_str(STR_BRANCH_RETRY))) {
         retry_area = t->pos;
         assert(retry_area.point.x >= status_area.point.x + status_area.vector.width);
@@ -642,6 +725,7 @@ bool text_display(text *t, const char *s)
         snprintf(retry, sizeof(retry), "%s", s);
     } else if (!strcmp(s, font_str(STR_BRANCH_READING)) || !strcmp(s, font_str(STR_BRANCH_ONLINE)) ||
                !strcmp(s, font_str(STR_BRANCH_OFFLINE)) || !strcmp(s, font_str(STR_BRANCH_READ_ERROR))) {
+        index_error = false;
         status_area = t->pos;
         assert(status_area.point.x >= 190 && status_area.point.y + status_area.vector.height <= 59);
         snprintf(status, sizeof(status), "%s", s);
@@ -654,7 +738,10 @@ bool gui_erase(const position *p, unsigned int c)
     if (p->point.y == 15 && p->point.x <= 380 && p->point.x + p->vector.width >= 472) *prompt = 0;
     /* No read, retry or edit may clear the TABA footer. */
     if (p->point.y == 151 && p->vector.height == 84 && p->vector.width == 480)
+    {
+        popup = false;
         logo_visible = 0; /* the confirmation dialog temporarily covers the logo */
+    }
     else
         assert(p->point.y + p->vector.height <= TABA_LOGO_Y);
     if (*retry && p->point.x <= retry_area.point.x && p->point.y <= retry_area.point.y &&
@@ -669,10 +756,19 @@ bool icon_display(const icon *i) { return true; }
 bool draw_rect(const position *p, unsigned int c) { return true; }
 enum language language_get(void) { return lang; }
 void taba_btn_display(void) { logo_visible = 1; }
-void user_data_save(void) { saves++; }
+bool user_data_check_sync(void) { return !fail_save; }
+bool user_data_save(const STR_UserData *next)
+{
+    if (fail_save) return false;
+    UserData = *next;
+    count = room_index_count(next, -1);
+    ++saves;
+    return true;
+}
 int get_int_conf(enum sys_conf key) { assert(key == SET_HOME_ID_INDEX); return count; }
 int set_int_conf(enum sys_conf key, int value)
 {
+    if (fail_save) return -1;
     if (key == ADMIN_CALL_NUMBER) guard_number = value;
     else { assert(key == SET_HOME_ID_INDEX); count = value; }
     return 0;

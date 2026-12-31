@@ -30,7 +30,8 @@ static int clock_paints, password_prompts, saves, monitoring_titles, leave_promp
 static int active_labels;
 static char active_value[4];
 static MONITOR_VIEW monitor_view;
-static bool rtc_paused;
+static bool rtc_paused, read_error, rtc_ready = true;
+static DateSaveResult save_result;
 static int arrow_y, highlight_y, stars, placeholders, status_paints, standby_polls;
 static const layout *page = &layout_dial;
 
@@ -74,6 +75,10 @@ bool text_display(text *t, const char *str)
         ++clock_paints;
     }
     check_bounds(&t->pos);
+    if (page == &layout_time_set && t->pos.point.y == 0) {
+        assert(t->pos.vector.height <= TABA_LOGO_Y);
+        snprintf(last_status, sizeof last_status, "%s", str);
+    }
     if (page == &layout_dial && !strcmp(str, font_str(STR_DIAL_UNIT))) {
         assert(t->font_size == 32);
         assert(t->pos.point.y == (lang == language_english ? 217 : 219));
@@ -139,7 +144,7 @@ void os_layout_goto(const layout *to)
 layout layout_system_set, layout_card_manage, layout_OutPUT;
 MONITOR_VIEW intercom_monitor_poll(bool show) { return monitor_view; }
 CALL_STATUS intercom_call_poll(void) { assert(0); return CALL_IDLE; }
-void intercom_call_cancel(void) { assert(0); }
+unsigned int intercom_call_cancel(bool manual) { assert(0); }
 STR_SystemSetClass SystemSetClass;
 STR_IntercomClass Intercom;
 static long clock_ms;
@@ -151,17 +156,32 @@ bool amplifier_gpio_control(bool on) { assert(on); return true; }
 bool analog_clock_init(const analog_clock *c) { return true; }
 bool analog_clock_update(void) { return true; }
 bool analog_clock_deinit(void) { return true; }
-int ak_get_localdate(struct ak_date *d) { *d = rtc; return AK_SUCCESS; }
+int ak_get_localdate(struct ak_date *d)
+{
+    if (read_error) return AK_FAILED;
+    *d = rtc;
+    return AK_SUCCESS;
+}
+bool rtc_sync_is_ready(void) { return rtc_ready; }
 void rtc_sync_set_editing(bool editing)
 {
     assert(page == &layout_time_set && rtc_paused != editing);
     rtc_paused = editing;
 }
-void __wrap_date_set(struct ak_date *d) { assert(rtc_paused); ++saves; rtc = *d; }
+DateSaveResult __wrap_date_set(const struct ak_date *d)
+{
+    assert(rtc_paused && d->year >= RTC_YEAR_MIN && d->year <= RTC_YEAR_MAX);
+    ++saves;
+    if (save_result != DATE_SYSTEM_ERROR) rtc = *d;
+    rtc_ready = save_result == DATE_SAVED;
+    return save_result;
+}
 void swiping_card_sound_play(void) { ++door_sounds; }
 void warn_sound_play(void) { assert(0); }
 bool password_open_door_pulse(void) { ++door_pulses; return true; }
 static int unlock_configured = 1;
+static int settings_writes;
+static bool settings_error;
 static char unlock_pwd_buf[32] = "2 2 2 2 2 2";
 static char setting_pwd_buf[32] = "3 3 3 3 3 3";
 int unlock_password_is_set(void) { return unlock_configured; }
@@ -172,6 +192,8 @@ char *get_string_conf(enum sys_conf index)
 }
 int set_string_conf(enum sys_conf index, char *value)
 {
+    ++settings_writes;
+    if (settings_error) return -1;
     assert(index == UNLOCK_PASSWORD || index == SET_PASSWORD);
     if (index == UNLOCK_PASSWORD) {
         snprintf(unlock_pwd_buf, sizeof(unlock_pwd_buf), "%s", value);
@@ -663,6 +685,25 @@ static void enter_field(const char *value, bool valid)
     assert(TimeSetClass.cur_focus.layer == (valid ? TIME_SET_MAIN_LAYER : TIME_SET_ADJUST_LAYER));
 }
 
+static void save_error_then_retry(const char *digits)
+{
+    settings_error = true;
+    int before = settings_writes;
+    type_digits(digits);
+    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
+    assert(PasswordClass.password_status == PASSWORD_SAVE_FAILED);
+    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
+    assert(settings_writes == before + 1);
+    for (int i = 0; i < 30; ++i) page->timer();
+    assert(page == &layout_password && !strcmp(last_status, font_str(STR_RFID_ERROR)));
+    assert(PasswordClass.password_status == PASSWORD_STATUS_NONE);
+    settings_error = false;
+    type_digits(digits);
+    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
+    for (int i = 0; i < 30; ++i) page->timer();
+    assert(page == &layout_settings && settings_writes == before + 2);
+}
+
 static void test_time_set(void)
 {
     rtc = (struct ak_date){.year = 2025, .month = 1, .day = 27, .hour = 10, .minute = 12};
@@ -707,6 +748,111 @@ static void test_time_set(void)
     lang = language_english;
     os_layout_goto(&layout_dial);
     puts("PASS: time editing, cancellation, range checks, Gregorian and Persian leap days");
+}
+
+static void time_error(STRING_ID error)
+{
+    assert(page == &layout_time_set && rtc_paused && !strcmp(last_status, font_str(error)));
+    int before = saves;
+    tap_x(); // no repeated attempt from the failure message
+    for (int i = 0; i < 45; ++i) page->timer();
+    assert(saves == before);
+}
+
+static void test_calendar(void)
+{
+    int before = saves;
+    int days = 0;
+    lang = language_persian;
+    for (int y = 1980; y <= 2037; ++y) {
+        for (int m = 1; m <= 12; ++m) {
+            int n = m == 2 ? 28 + (y % 4 == 0) : (m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31);
+            for (int d = 1; d <= n; ++d) {
+                rtc = (struct ak_date){.year=y,.month=m-1,.day=d-1};
+                TimeSetClass.data_init();
+                const struct ak_date *j = &TimeSetClass.date;
+                long g[3];
+                jalali_to_gregorian(j->year,j->month+1,j->day+1,g);
+                assert(g[0] == y && g[1] == m && g[2] == d);
+                ++days;
+            }
+        }
+    }
+    assert(days == 21185 && saves == before);
+    for (int first = 0; first < 2; ++first) {
+        rtc = first ? (struct ak_date){.year=1980} : (struct ak_date){.year=2037,.month=11,.day=30};
+        os_layout_goto(&layout_time_set);
+        assert(TimeSetClass.date.year == (first ? 1358 : 1416));
+        key(KEY_INDEX_DOWN, KEY_STATE_DOWN);
+        key(KEY_INDEX_DOWN, KEY_STATE_DOWN);
+        char day[16];
+        snprintf(day,sizeof day,"%02d", TimeSetClass.date.day + (first ? 0 : 2));
+        enter_field(day,false); // outside the supported Gregorian year
+        snprintf(day,sizeof day,"%02d", TimeSetClass.date.day + 1);
+        enter_field(day,true);
+        tap_x();
+        assert(page == &layout_system_set && saves == before);
+    }
+    rtc = (struct ak_date){.year=2020,.month=1,.day=28,.hour=11,.second=13};
+    os_layout_goto(&layout_time_set);
+    tap_x();
+    assert(saves == before && rtc.year == 2020 && rtc.day == 28);
+    lang = language_english;
+    read_error = true;
+    os_layout_goto(&layout_time_set);
+    time_error(STR_TIME_ENTER_YEAR);
+    tap_x();
+    assert(page == &layout_system_set && saves == before);
+    read_error = false;
+    rtc = (struct ak_date){.year=1970};
+    os_layout_goto(&layout_time_set);
+    time_error(STR_TIME_ENTER_YEAR);
+    key(KEY_INDEX_UP, KEY_STATE_DOWN);
+    enter_field("15",true);
+    tap_x();
+    time_error(STR_TIME_ENTER_YEAR);
+    assert(saves == before);
+    enter_field("2026",true);
+    tap_x();
+    assert(rtc.year == 2026 && page == &layout_system_set && saves == before+1);
+
+    os_layout_goto(&layout_time_set);
+    enter_field("2021",true);
+    read_error = true;
+    tap_x();
+    time_error(STR_RFID_ERROR);
+    read_error = false;
+    tap_x();
+    assert(page == &layout_system_set && saves == before+1);
+    os_layout_goto(&layout_time_set);
+    enter_field("2021",true);
+    save_result = DATE_SYSTEM_ERROR;
+    tap_x();
+    time_error(STR_RFID_ERROR);
+    tap_x();
+    assert(page == &layout_system_set && saves == before+2 && rtc.year == 2026);
+
+    os_layout_goto(&layout_time_set);
+    enter_field("2021",true);
+    save_result = DATE_RTC_ERROR;
+    tap_x();
+    time_error(STR_TIME_RTC_ERROR);
+    assert(rtc.year == 2021 && saves == before+3 && !rtc_ready);
+    save_result = DATE_SAVED;
+    enter_field("2021",true);
+    tap_x();
+    assert(page == &layout_system_set && rtc_ready && saves == before+4);
+    os_layout_goto(&layout_time_set);
+    enter_field("2026",true);
+    save_result = DATE_SYSTEM_ERROR;
+    clock_ms += 61000;
+    assert(standby_timer_check());
+    time_error(STR_RFID_ERROR);
+    assert(page == &layout_standby && saves == before+5);
+    save_result = DATE_SAVED;
+    rtc_ready = true;
+    os_layout_goto(&layout_dial);
+    puts("PASS: 21185 day round trips, partial Persian boundary years, read failures and one verified save per edit");
 }
 
 static void enter_unlock(void)
@@ -903,14 +1049,18 @@ int main(void)
     for (int tick = 0; tick < 30; ++tick) page->timer();
     type_digits("654321");
     key(KEY_INDEX_POUND, KEY_STATE_DOWN);
-    type_digits("654321");
-    key(KEY_INDEX_POUND, KEY_STATE_DOWN);
-    for (int tick = 0; tick < 30; ++tick) page->timer();
+    save_error_then_retry("654321");
     assert(page == &layout_settings && unlock_password_is_set() && !strcmp(get_string_conf(UNLOCK_PASSWORD), "6 5 4 3 2 1"));
     test_unlock_retry();
+    for (int edit = 0; edit < 2; ++edit) {
+        PasswordClass.trigger_mode = edit ? INPUT_NEW_SETTING : INPUT_NEW_UNLOCK;
+        os_layout_goto(&layout_password);
+        save_error_then_retry(edit ? "333333" : "222222");
+    }
     set_string_conf(UNLOCK_PASSWORD, "2 2 2 2 2 2");
     os_layout_goto(&layout_dial);
     test_time_set();
+    test_calendar();
     test_dial_limit();
     test_dial_digits();
     test_monitor_overlay();

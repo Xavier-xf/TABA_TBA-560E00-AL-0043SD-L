@@ -19,7 +19,7 @@
  **************************************************************************/
 static int getResetBtnLevel(void)
 {
-    GPIO_LEVEL level;
+    GPIO_LEVEL level = RESET_BTN_DEFAULT_LEVEL;
     gpio_read(RESET_BTN_CTRL, &level);
     return level;
 }
@@ -29,8 +29,16 @@ static int getResetBtnLevel(void)
  * @date   2022-08-18 19:58
  * @author xiaoele
  **************************************************************************/
-static void initPassWord(void)
+static int reset_pending;
+
+// 按钮线程只发请求；与页面切换在 UI 线程串行处理，不能中断出厂事务。
+static void reset_btn_poll(void)
 {
+    if (!__atomic_load_n(&reset_pending, __ATOMIC_ACQUIRE))
+        return;
+    __atomic_store_n(&reset_pending, 0, __ATOMIC_RELEASE);
+    if (message != NONE)
+        return;
     message = RESET_PASSWORD;
     os_layout_goto(&layout_info);
 }
@@ -62,7 +70,7 @@ static void *resetBtnTask(void *arg)
         {
             count = 0;
             LOG_WHITE("reset button was pressed for 5 seconds,now reset the password\n");
-            initPassWord();
+            __atomic_store_n(&reset_pending, 1, __ATOMIC_RELEASE);
         }
 
         ak_sleep_ms(500);
@@ -82,5 +90,7 @@ void reset_button_init(void)
 {
     ak_pthread_t pthread_id;
 
+    timed_event_check_init(reset_btn_poll);
+    timed_event_check_start();
     ak_thread_create(&pthread_id, resetBtnTask, NULL, ANYKA_THREAD_NORMAL_STACK_SIZE, -1);
 }

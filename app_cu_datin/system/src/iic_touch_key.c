@@ -15,7 +15,6 @@
 
 
 
-static bool is_iic_touch_key_check = false;
 const unsigned char TouchKeyValue[TOUCH_KEY_NUMBER] = {
 
 	TOUCH_KEY_0_VALUE,		
@@ -50,38 +49,36 @@ static int get_touch_key_index(unsigned char data){
 }
 
 static struct pollfd fds;
-#define GPIO_ISR_NUM 4
+#define KEY_READ_FAILURE_LIMIT 5 // 约 50 ms；短暂读错既不是新键，也不是松手
 
-static void touch_key_interrupt_check(void){
+static bool touch_key_sample(int *index)
+{
 	char buf[3];
-
-	lseek(fds.fd, 0, SEEK_SET);
-	if(read(fds.fd, buf, 3) > 0){
-		if(buf[0] == '0'){
-			is_iic_touch_key_check = true;
-		}else{
-			is_iic_touch_key_check = false;
-		}
-	}else{
+	*index = KEY_INDEX_NONE;
+	KD_BEGIN(gpio_us);
+	bool valid = lseek(fds.fd, 0, SEEK_SET) >= 0 && read(fds.fd, buf, sizeof(buf)) > 0 &&
+		(buf[0] == '0' || buf[0] == '1');
+	KD_ELAPSED(KD_GPIO_US, gpio_us);
+	if (!valid) {
 		KD_INC(KD_GPIO_FAIL);
+		return false;
 	}
-}
+	if (buf[0] == '1')
+		return true;
 
-/******************  
- * 返回被按下的按键的ID
- * ******************/
-int get_touch_index(){
-	i2c_data data;
-	i2c_read(I2C_DEVICES_4, TOUCH_KEY_ADDRES, &data);
-	int key_index = KEY_INDEX_NONE;
-	if(is_iic_touch_key_check){
-		i2c_read(I2C_DEVICES_4, TOUCH_KEY_ADDRES, &data);
-		key_index = get_touch_key_index(data.data);
-	}else{
-		key_index = KEY_INDEX_NONE;
-	}
-
-	return key_index;
+	// i2c_read 会先写寄存器地址。0 是有效的管理员键码，必须先判断读取结果。
+	i2c_data data = {.addres = 0};
+	KD_BEGIN(read_us);
+	bool ok = i2c_read(I2C_DEVICES_4, TOUCH_KEY_ADDRES, &data);
+	KD_INC(KD_READ);
+	if (ok)
+		*index = get_touch_key_index(data.data);
+	else
+		KD_INC(KD_READ_FAIL);
+#if KEY_DIAG
+	key_diag_read(key_diag_us() - read_us, ok && *index == KEY_INDEX_NONE);
+#endif
+	return ok && *index != KEY_INDEX_NONE;
 }
 
 #if KEY_DIAG
@@ -91,92 +88,81 @@ static enum dial_shortcut shortcut(int index)
 }
 #endif
 
-static void *iic_touch_key_task(void* arg){
-
-	i2c_data data;
-	int key_index = KEY_INDEX_NONE;				// 现在按下的按钮
-	static int prev_key_index = KEY_INDEX_NONE;		// 上一个按下的按钮
-	static struct ak_timeval start_cpu_time;
-	static struct ak_timeval cur_cpu_time;
-
+static void *iic_touch_key_task(void *arg)
+{
+	int held = KEY_INDEX_NONE, candidate = KEY_INDEX_NONE, released = KEY_INDEX_NONE;
+	int failures = 0;
+	struct ak_timeval started, now;
 #if KEY_DIAG
 	KD_BEGIN(last_poll);
 	uint32_t sleep_start = last_poll;
 #endif
-	while(1){
+	while (1) {
 #if KEY_DIAG
 		uint32_t poll_us = key_diag_us();
 		key_diag_poll(poll_us - last_poll, poll_us - sleep_start);
 		last_poll = poll_us;
-		const char *release_reason = "GPIO_INACTIVE";
 #endif
-		KD_BEGIN(gpio_us);
-		touch_key_interrupt_check();
-		KD_ELAPSED(KD_GPIO_US, gpio_us);
-
-		if(is_iic_touch_key_check){
-			KD_BEGIN(read_us);
-			bool ok = i2c_read(I2C_DEVICES_4, TOUCH_KEY_ADDRES, &data);
-			KD_INC(KD_READ);
-			if(!ok) KD_INC(KD_READ_FAIL);
-			key_index = get_touch_key_index(data.data);
-#if KEY_DIAG
-			key_diag_read(key_diag_us() - read_us, ok && key_index == KEY_INDEX_NONE);
-			release_reason = ok ? "UNKNOWN" : "I2C_ERROR";
-			if(ok && prev_key_index != KEY_INDEX_NONE && key_index != KEY_INDEX_NONE &&
-			   prev_key_index != key_index) {
-				KD_INC(KD_NO_RELEASE);
-				key_diag_scan_change(shortcut(key_index));
-			}
-#endif
-		}else{
-			key_index = KEY_INDEX_NONE;
+		int key;
+		bool valid = touch_key_sample(&key);
+		if (!valid) {
+			candidate = KEY_INDEX_NONE;
+			if (held == KEY_INDEX_NONE || ++failures < KEY_READ_FAILURE_LIMIT)
+				goto next;
+			// 兜底 UP 后，原键仍按着时不再生成第二次 DOWN。
+			released = held;
+		} else {
+			failures = 0;
+			if (key == released && key != KEY_INDEX_NONE)
+				goto next;
+			if (key == KEY_INDEX_NONE)
+				released = KEY_INDEX_NONE;
 		}
 
-
-		#if 1		
-		if((prev_key_index == KEY_INDEX_NONE) && (key_index != KEY_INDEX_NONE)){
+		if (held != KEY_INDEX_NONE && held != key) {
+			if (key != KEY_INDEX_NONE && candidate != key) {
+				// 未采到松手的直接换键：连续两次相同的新键才切换。
+				candidate = key;
 #if KEY_DIAG
-			key_diag_scan_down(shortcut(key_index));
+				KD_INC(KD_NO_RELEASE);
+				key_diag_scan_change(shortcut(key));
 #endif
-			touch_key_event(key_index, KEY_STATE_DOWN);
-			ak_get_ostime(&start_cpu_time);
-			prev_key_index = key_index;
-
-		}else if((prev_key_index == key_index) && (key_index != KEY_INDEX_NONE)){
-			ak_get_ostime(&cur_cpu_time);	
-			if(ak_diff_ms_time(&cur_cpu_time, &start_cpu_time) >= TOUCH_KEY_LONG_TIME){
+				goto next;
+			}
+#if KEY_DIAG
+			key_diag_scan_up(!valid ? "READ_ERROR" : key == KEY_INDEX_NONE ? "GPIO_INACTIVE" : "CHANGE");
+#endif
+			if (!touch_key_event(held, KEY_STATE_UP))
+				goto next;
+			held = KEY_INDEX_NONE;
+		}
+		candidate = KEY_INDEX_NONE;
+		if (key != KEY_INDEX_NONE && held == KEY_INDEX_NONE) {
+#if KEY_DIAG
+			key_diag_scan_down(shortcut(key));
+#endif
+			if (touch_key_event(key, KEY_STATE_DOWN)) {
+				held = key;
+				released = KEY_INDEX_NONE;
+				ak_get_ostime(&started);
+			}
+		} else if (held != KEY_INDEX_NONE) {
+			ak_get_ostime(&now);
+			if (ak_diff_ms_time(&now, &started) >= TOUCH_KEY_LONG_TIME) {
 #if KEY_DIAG
 				key_diag_scan_long();
 #endif
-				touch_key_event(key_index, KEY_STATE_LONG_DOWN);
+				touch_key_event(held, KEY_STATE_LONG_DOWN);
 			}
-
-		}else if(prev_key_index != KEY_INDEX_NONE && (key_index == KEY_INDEX_NONE)){
-#if KEY_DIAG
-			key_diag_scan_up(release_reason);
-#endif
-			touch_key_event(prev_key_index, KEY_STATE_UP);
-			start_cpu_time.sec = 0;
-			start_cpu_time.usec = 0;
-			prev_key_index = KEY_INDEX_NONE;
-	    }
-		#endif
-
+		}
+next:
 #if KEY_DIAG
 		sleep_start = key_diag_us();
 #endif
 		ak_sleep_ms(10);
 	}
-	ak_thread_exit();
-    return NULL;
+	return NULL;
 }
-
-
-
-
-
-
 
 static bool gpio_level_read(const int pin,GPIO_LEVEL* level)
 {

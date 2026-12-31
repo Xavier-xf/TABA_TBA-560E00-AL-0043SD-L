@@ -102,6 +102,7 @@ typedef struct
 	unsigned int session;
 	unsigned int join_serial; // 大厅机本地的加入流水号，区别于公共会话号和线上 M 口序号
 	bool checking;
+	bool hidden_call; // X 早于本次被叫的首个 B4；只抑制本地浮层
 	bool has_called; // 仍有被叫工作口，或被叫来自无标识旧板，不代表已接听
 	bool unidentified; // 本次含无法识别的工作口，不能把部分台数当成总数
 	unsigned int active_devices; // 0 不显示；相同房号的不同端口分别计数
@@ -110,7 +111,7 @@ typedef struct
 
 extern MONITOR_VIEW intercom_monitor_poll(bool show_notice);
 extern CALL_STATUS intercom_call_poll(void);
-extern void intercom_call_cancel(void);
+extern unsigned int intercom_call_cancel(bool manual);
 extern bool intercom_call_mutes_keys(void);
 extern void intercom_release_prompt_amp(void);
 extern HOME_READ_STATUS intercom_home_read_poll(unsigned int rooms[HOME_ID4]);

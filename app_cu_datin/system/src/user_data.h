@@ -1,6 +1,8 @@
 #ifndef USER_DATA_H
 #define USER_DATA_H
 
+#include <stdbool.h>
+
 #define UNIT_NUMBER_LIMIT 3100  // 有效房号 1～3099，独立于卡片容量
 
 enum sys_conf
@@ -23,14 +25,18 @@ typedef struct
 
 extern STR_UserData UserData;
 
-extern void user_data_init(void);
-extern void user_data_save(void);
+extern bool user_data_init(void);
+extern bool user_data_save(const STR_UserData *next);
+extern bool user_data_check_sync(void);
 extern int get_int_conf(enum sys_conf index);
 extern int set_int_conf(enum sys_conf index, int value);
 extern char *get_string_conf(enum sys_conf index);
 extern int set_string_conf(enum sys_conf index, char *value);
 extern int unlock_password_is_set(void);
-extern void user_configure_init(void);
-extern void restore_factory_settings(void);
+typedef enum {
+    CONFIG_UNAVAILABLE, CONFIG_READY, CONFIG_MIGRATION_PENDING
+} ConfigStatus;
+extern ConfigStatus user_configure_init(void);
+extern bool user_reset_passwords(void);
 
 #endif

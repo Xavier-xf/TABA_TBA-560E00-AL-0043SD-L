@@ -12,12 +12,28 @@
 #include <unistd.h>
 #include "ak_thread.h"
 #include "rtc_sync.h"
+#include "ak_common.h"
 
 static sem_t asleep, tick;
 static pthread_t worker;
 static bool stop, opened;
 static time_t sys, hw;
 static int reads, writes, open_count, read_delay;
+static int boot_result, sys_sets;
+static bool sys_fail, sys_mismatch;
+int __wrap_system(const char *command)
+{
+    assert(!strcmp(command,"hwclock -s"));
+    return boot_result;
+}
+int __wrap_clock_settime(clockid_t id, const struct timespec *time)
+{
+    assert(id == CLOCK_REALTIME && !time->tv_nsec);
+    ++sys_sets;
+    if (sys_fail) { errno = EIO; return -1; }
+    sys = time->tv_sec + (sys_mismatch ? 5 : 0);
+    return 0;
+}
 static enum { OK, BUSY, LEGACY, BAD_READ, BAD_DATE, BAD_WRITE, IGNORED_WRITE } fault;
 
 /* The offline board reports TIME_ERROR even on successful frequency writes. */
@@ -152,6 +168,55 @@ static void stop_worker(void)
     stop = false;
 }
 
+static void test_manual(time_t initial)
+{
+    sys = initial;
+    boot_result = 1 << 8;
+    rtc_sync_load();
+    assert(!sample(3) && !sample(3) && !open_count);
+    boot_result = 0;
+    sys = 0;
+    rtc_sync_load();
+    sys = initial;
+    assert(!sample(3) && !sample(3) && !open_count);
+
+    rtc_sync_set_editing(true);
+    struct ak_date value = {.year=2021, .month=1, .day=28, .hour=23, .minute=59, .second=59};
+    assert(date_set(&value) == DATE_SYSTEM_ERROR && !sys_sets && !open_count);
+    value.year = 2038;
+    assert(date_set(&value) == DATE_SYSTEM_ERROR && !sys_sets);
+    value.year = 2020;
+    sys_fail = true;
+    assert(date_set(&value) == DATE_SYSTEM_ERROR && sys_sets == 1 && !open_count);
+    sys_fail = false; sys_mismatch = true;
+    assert(date_set(&value) == DATE_SYSTEM_ERROR && sys_sets == 2 && !open_count);
+    sys_mismatch = false;
+    for (fault = BUSY; fault <= IGNORED_WRITE; ++fault) {
+        hw = initial;
+        reads = writes = 0;
+        assert(date_set(&value) == (fault == LEGACY ? DATE_SAVED : DATE_RTC_ERROR));
+        assert(!opened && writes == (fault != BUSY));
+        assert(reads == (fault != BUSY && fault != BAD_WRITE));
+    }
+    fault = OK;
+    rtc_sync_set_editing(false);
+    assert(!sample(2) && !sample(2) && !open_count);
+    rtc_sync_set_editing(true);
+    for (int y = 1980; y <= 2037; ++y) {
+        value.year = y;
+        value.month = y == 2037 ? 11 : 0;
+        value.day = y == 2037 ? 30 : 0;
+        assert(date_set(&value) == DATE_SAVED && hw == sys);
+        struct tm local;
+        assert(localtime_r(&hw,&local) && local.tm_year == y-1900 && local.tm_mon == value.month &&
+               local.tm_mday == value.day+1 && local.tm_hour == 23 && local.tm_min == 59);
+    }
+    sys = initial;
+    rtc_sync_set_editing(false);
+    assert(!sample(2) && sample(2)); // successful manual save re-enables calibration
+    puts("PASS: invalid startup, SYS rejection/mismatch, manual RTC verification and 1980..2037");
+}
+
 #if TABA_CLOCK_AGING
 static void check_startup(int calls, int sets)
 {
@@ -195,11 +260,12 @@ int main(void)
 {
     alarm(15);
     assert(sem_init(&asleep, 0, 0) == 0 && sem_init(&tick, 0, 0) == 0);
-    rtc_sync_start();
-    assert(sem_wait(&asleep) == 0);
     struct tm date = {.tm_year = 126, .tm_mon = 11, .tm_mday = 31, .tm_hour = 23,
                       .tm_min = 56, .tm_sec = 58, .tm_isdst = -1};
     sys = mktime(&date);
+    rtc_sync_load();
+    rtc_sync_start();
+    assert(sem_wait(&asleep) == 0);
     assert(!sample(1) && !sample(2) && sample(3) && hw == sys); /* RTC already in January. */
     assert(!sample(-2) && !sample(2) && !sample(-2) && sample(-2));
     assert(!sample(2) && !sample(1) && !sample(2));
@@ -245,6 +311,7 @@ int main(void)
     }
     assert(corrections > 0);
     printf("PASS: 5325 simulated minutes, %d verified corrections, RTC-SYS within 2 s\n", corrections);
+    test_manual(mktime(&date));
     stop_worker();
 #if TABA_CLOCK_AGING
     test_frequency();

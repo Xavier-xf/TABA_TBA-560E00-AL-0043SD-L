@@ -9,27 +9,36 @@ static struct ak_date original_date;
 static int input_value;
 static int input_digits;
 static bool input_error;
+static bool source_valid;
+static unsigned confirmed;
+static int error_ticks;
+static bool error_before_standby;
 
-static bool time_set_date_valid(const struct ak_date *date)
+static void time_set_leave(bool standby);
+
+static bool time_set_date_valid(const struct ak_date *date, bool persian)
 {
 	if (date->month < 0 || date->month > 11 || date->day < 0 || date->day > 30 ||
-		date->hour < 0 || date->hour > 23 || date->minute < 0 || date->minute > 59)
+		date->hour < 0 || date->hour > 23 || date->minute < 0 || date->minute > 59 ||
+		date->second < 0 || date->second > 59)
 		return false;
 
 	int year = date->year;
-	if (language_get() == language_persian)
+	if (persian)
 	{
-		if (year < 1359 || year > 1415)
+		if (year < 1358 || year > 1416)
 			return false;
 
 		/* 用保存时的同一套转换判断波斯历闰日，越界的日期会进到下个月。 */
 		long gregorian[3], jalali[3];
 		jalali_to_gregorian(year, date->month + 1, date->day + 1, gregorian);
+		if (gregorian[0] < RTC_YEAR_MIN || gregorian[0] > RTC_YEAR_MAX)
+			return false;
 		gregorian_to_jalali(gregorian[0], gregorian[1], gregorian[2], jalali);
 		return jalali[0] == year && jalali[1] == date->month + 1 && jalali[2] == date->day + 1;
 	}
 
-	if (year < 1980 || year > 2037)
+	if (year < RTC_YEAR_MIN || year > RTC_YEAR_MAX)
 		return false;
 	static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 	bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
@@ -136,7 +145,7 @@ static void time_set_focus_display(void)
 
 static void time_set_move_focus(int step)
 {
-	if (TimeSetClass.cur_focus.layer != TIME_SET_MAIN_LAYER)
+	if (error_ticks || TimeSetClass.cur_focus.layer != TIME_SET_MAIN_LAYER)
 		return;
 	time_set_arrow(false);
 	int current = TimeSetClass.cur_focus.main;
@@ -173,6 +182,8 @@ static void time_set_end_edit(void)
 
 static void time_set_digit(int digit)
 {
+	if (error_ticks)
+		return;
 	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
 		time_set_begin_edit();
 	if (input_error)
@@ -190,9 +201,11 @@ static void time_set_digit(int digit)
 
 static void time_set_key_star(void)
 {
+	if (error_ticks)
+		return;
 	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
 	{
-		os_layout_goto(&layout_system_set);
+		time_set_leave(false);
 		return;
 	}
 	if (!input_digits)
@@ -208,6 +221,8 @@ static void time_set_key_star(void)
 
 static void time_set_key_ok(void)
 {
+	if (error_ticks)
+		return;
 	TIME_SET_MAIN_FOUCUS field = TimeSetClass.cur_focus.main;
 	if (TimeSetClass.cur_focus.layer == TIME_SET_MAIN_LAYER)
 	{
@@ -220,13 +235,14 @@ static void time_set_key_ok(void)
 		int *value = TimeSetClass.date_array[field];
 		int previous = *value;
 		*value = input_value - time_set_field_offset(field);
-		if (!time_set_date_valid(&TimeSetClass.date))
+		if (!time_set_date_valid(&TimeSetClass.date, language_get() == language_persian))
 		{
 			*value = previous;
 			input_error = true;
 			time_set_field_display(field);
 			return;
 		}
+		confirmed |= 1u << field;
 	}
 	time_set_end_edit();
 }
@@ -259,11 +275,11 @@ static void time_set_data_init(void)
 {
 	TimeSetClass.cur_focus = (STR_TimeSetFocus){YEAR_SET_FOCUS, TIME_SET_MAIN_LAYER};
 	struct ak_date *date = &TimeSetClass.date;
-	if (ak_get_localdate(date) != AK_SUCCESS)
-	{
-		*date = (struct ak_date){0};
-	}
-	else if (language_get() == language_persian)
+	confirmed = 0;
+	source_valid = ak_get_localdate(date) == AK_SUCCESS && time_set_date_valid(date, false);
+	if (!source_valid)
+		*date = (struct ak_date){.year = 2000}; // 仅作为编辑起点，不自动写入
+	if (language_get() == language_persian)
 	{
 		long jalali[3];
 		gregorian_to_jalali(date->year, date->month + 1, date->day + 1, jalali);
@@ -274,33 +290,60 @@ static void time_set_data_init(void)
 	original_date = *date;
 }
 
-static void layout_time_set_enter(void)
+static void time_set_draw(void)
 {
-	LOG_WHITE(">>> enter layout time set \n\r");
-
-	rtc_sync_set_editing(true);
-	TimeSetClass.data_init();
+	position area = {{0, 0}, {480, TABA_LOGO_Y}};
+	gui_erase(&area, 0);
 	KD_STAGE(KD_ICON, TimeSetClass.widget_show.icon());
 	KD_STAGE(KD_FONT, TimeSetClass.widget_show.font());
 	KD_STAGE(KD_WIDGET, TimeSetClass.widget_show.focus());
-	TimeSetClass.key_register();
 }
 
-static void time_set_save(void)
+static void time_set_standby(void)
 {
-	/* 只写入确认过的改动。仅改日期时保留当前时间，仅改时间时保留当前日期。 */
-	const struct ak_date *date = &TimeSetClass.date;
-	bool date_changed = date->year != original_date.year || date->month != original_date.month || date->day != original_date.day;
-	bool time_changed = date->hour != original_date.hour || date->minute != original_date.minute;
-	if (!date_changed && !time_changed)
-		return;
+	time_set_leave(true);
+}
 
+static void layout_time_set_enter(void)
+{
+	LOG_WHITE(">>> enter layout time set \n\r");
+	rtc_sync_set_editing(true);
+	standby_timer_open(0, time_set_standby);
+	error_before_standby = false;
+	error_ticks = 0;
+	TimeSetClass.data_init();
+	time_set_draw();
+	TimeSetClass.key_register();
+	if (!source_valid)
+	{
+		settings_error_display(STR_TIME_ENTER_YEAR);
+		error_ticks = 45;
+	}
+}
+
+static DateSaveResult time_set_save(void)
+{
+	// 每组确认过的输入最多提交一次。失败后不得在 quit 或待机时再次写入。
+	unsigned fields = confirmed;
+	confirmed = 0;
+	if (!fields)
+		return DATE_SAVED;
+	if (!source_valid && !(fields & (1u << YEAR_SET_FOCUS)))
+		return DATE_SYSTEM_ERROR;
+	const struct ak_date *date = &TimeSetClass.date;
+	bool date_changed = !source_valid || date->year != original_date.year ||
+		date->month != original_date.month || date->day != original_date.day;
+	bool time_changed = date->hour != original_date.hour || date->minute != original_date.minute;
+	// SYS 已设但 RTC 失败时，用户可重新确认同一个值来恢复校时。
+	if (!date_changed && !time_changed && rtc_sync_is_ready())
+		return DATE_SAVED;
+	bool persian = language_get() == language_persian;
 	struct ak_date current;
-	if (!time_set_date_valid(date) || ak_get_localdate(&current) != AK_SUCCESS)
-		return;
+	if (!time_set_date_valid(date, persian) || ak_get_localdate(&current) != AK_SUCCESS)
+		return DATE_SYSTEM_ERROR;
 	if (date_changed)
 	{
-		if (language_get() == language_persian)
+		if (persian)
 		{
 			long gregorian[3];
 			jalali_to_gregorian(date->year, date->month + 1, date->day + 1, gregorian);
@@ -321,13 +364,53 @@ static void time_set_save(void)
 		current.minute = date->minute;
 		current.second = 0;
 	}
-	date_set(&current);
+	if (!time_set_date_valid(&current, false))
+		return DATE_SYSTEM_ERROR;
+	return date_set(&current);
+}
+
+static void time_set_leave(bool standby)
+{
+	if (error_ticks)
+		return;
+	bool need_year = !source_valid && !(confirmed & (1u << YEAR_SET_FOCUS));
+	DateSaveResult result = time_set_save();
+	if (result == DATE_SAVED)
+	{
+		if (standby)
+			goto_layout_standby();
+		else
+			os_layout_goto(&layout_system_set);
+		return;
+	}
+
+	settings_error_display(need_year ? STR_TIME_ENTER_YEAR :
+		result == DATE_RTC_ERROR ? STR_TIME_RTC_ERROR : STR_RFID_ERROR);
+	error_before_standby = standby;
+	error_ticks = 45;
+}
+
+static void layout_time_set_timer(void)
+{
+	if (error_ticks && --error_ticks == 0)
+	{
+		if (error_before_standby)
+		{
+			goto_layout_standby();
+			return;
+		}
+		TimeSetClass.data_init();
+		time_set_draw();
+	}
 }
 
 static void layout_time_set_quit(void)
 {
 	LOG_WHITE(">>> quit layout time set \n\r");
-	time_set_save();
+	// 非按键跳转仍按原语义保存已确认的字段，未确认的输入不参与。
+	if (confirmed && time_set_save() != DATE_SAVED)
+		LOG_RED("Time change not verified\n");
+	standby_timer_open(0, goto_layout_standby);
 	rtc_sync_set_editing(false);
 }
 
@@ -351,4 +434,5 @@ STR_TimeSetClass TimeSetClass = {
 layout layout_time_set = {
 	.enter = layout_time_set_enter,
 	.quit = layout_time_set_quit,
+	.timer = layout_time_set_timer,
 };

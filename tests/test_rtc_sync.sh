@@ -12,7 +12,8 @@ for aging in 0 1; do
         -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie \
         -DTABA_CLOCK_AGING="$aging" -I"$app/include/anyka" -I"$app/system/src" \
         "$app/system/src/rtc_sync.c" "$tests/test_rtc_sync.c" \
-        -Wl,--wrap=adjtimex,--wrap=clock_nanosleep,--wrap=time,--wrap=open,--wrap=ioctl,--wrap=close -o "$tmp/test"
+        -Wl,--wrap=adjtimex,--wrap=clock_nanosleep,--wrap=time,--wrap=open,--wrap=ioctl,--wrap=close \
+        -Wl,--wrap=system,--wrap=clock_settime -o "$tmp/test"
     for zone in UTC0 TST-3:30; do
         TZ="$zone" "$tmp/test" >"$tmp/log"
         grep -Fq 'RTC-SYS +3s -> +0s verified' "$tmp/log"

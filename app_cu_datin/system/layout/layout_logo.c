@@ -3,8 +3,12 @@
 #include "rom.h"
 #include "layout_base.h"
 #include "gpio_control.h"
+#include "iic_touch_key.h"
+#include "uart.h"
+#include "factory_reset.h"
 
 static int logo_delay_count = 0;
+static bool boot_ready;
 
 /*************************************************************************
  * @brief  显示版本号
@@ -45,19 +49,39 @@ static void gpio_init(void)
 	mic_mute_gpio_control(false);
 }
 
-// bool key_num_flag = false;
+static void logo_status(STRING_ID id)
+{
+	position pos = {{0, 173}, {480, 40}};
+	text label;
+	text_init(&label, &pos, 22);
+	label.align = CENTER_MIDDLE;
+	label.font_color = 0xFFFFD740;
+	text_display(&label, font_str(id));
+}
 
 static void layout_logo_enter(void)
 {
 	LOG_WHITE(">>> enter layout logo \n\r");
 
-	// key_num_flag = false;
+	boot_ready = false;
+	logo_delay_count = 0;
+	standby_timer_close();
+	gpio_init();
+	// 恢复中断的出厂事务，先核对配置。未决状态下不接受业务，也不跳过错误页。
+	ConfigStatus config = factory_reset_resume() ? user_configure_init() : CONFIG_UNAVAILABLE;
+	if (config != CONFIG_UNAVAILABLE)
+		intercom_uart_init();
 	bg_img_init();
 	logo_display();
-	user_configure_init();
-	user_data_init();
+	if (config == CONFIG_UNAVAILABLE)
+	{
+		logo_status(STR_HOME_ID_SET_FAIL);
+		return;
+	}
+
+	// 读索引、迁移卡库期间即可接收首户监控，随后不再初始化通道 GPIO。
+	bool index_ok = user_data_init();
 	card_id_data_init();
-	gpio_init();
 	layout_init();
 
 	// 擦除屏幕底部区域（例如从y=270到272，覆盖可能的残留线条）
@@ -66,29 +90,16 @@ static void layout_logo_enter(void)
 
 	LOG_BLUE("language is %d \n", language_get());
 
-	struct ak_date time;
-	ak_get_localdate(&time);
-	if (language_get() == language_persian)
-	{
-		long date_array[3];
-		gregorian_to_jalali(time.year, time.month + 1, time.day + 1, date_array);
-		if (date_array[0] <= 1399)
-		{
-			time.year = date_array[0];
-			time.month = date_array[1] - 1;
-			time.day = date_array[2] - 1;
-			date_set(&time);
-		}
-	}
-	else
-	{
-		if (time.year <= 2021)
-		{
-			time.year = 2022;
-			date_set(&time);
-		}
-	}
+	// 开机仅从 RTC 读公历；语言只影响显示，不改写系统时间。
 	font_file_reload();
+	if (config == CONFIG_MIGRATION_PENDING)
+		logo_status(STR_RFID_ERROR);
+	else if (!index_ok)
+		logo_status(STR_LOCAL_INDEX_ERROR);
+	swiping_card_uart_init();
+	iic_touch_key_init();
+	reset_button_init();
+	boot_ready = true;
 }
 
 static void layout_logo_quit(void)
@@ -98,10 +109,7 @@ static void layout_logo_quit(void)
 
 static void layout_logo_timer(void)
 {
-
-	logo_delay_count++;
-
-	if (logo_delay_count > 80)
+	if (boot_ready && ++logo_delay_count > 80)
 	{
 		logo_delay_count = 0;
 		amplifier_gpio_control(true);

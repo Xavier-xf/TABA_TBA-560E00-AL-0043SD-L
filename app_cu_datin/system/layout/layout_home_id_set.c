@@ -4,6 +4,7 @@
 #include "string.h"
 #include "intercom.h"
 #include "key_diag.h"
+#include "room_index.h"
 
 // 房号设置焦点位置数组（4个输入框的坐标和尺寸）
 static const position HomeIdSetFocusPos[HOME_ID_SET_TOTAL_DIALOG_BOX] =
@@ -23,7 +24,6 @@ static struct
 {
 	bool active;
 	ENUM_HOME_ID_SET_DIALOG_BOX slot;
-	unsigned int original;
 	unsigned int target;
 	bool previous;
 } pending_save;
@@ -541,19 +541,6 @@ static bool home_id_on_branch(unsigned int room)
 	return false;
 }
 
-#define HOME_ID_CAPACITY (int)(sizeof(UserData.home_id) / sizeof(UserData.home_id[0]))
-
-static int home_id_local_index(int room, int count)
-{
-	if (room > 0 && count <= HOME_ID_CAPACITY)
-	{
-		for (int i = 0; i < count; ++i)
-			if (UserData.home_id[i] == room)
-				return i;
-	}
-	return -1;
-}
-
 static void home_id_reject_edit(SET_HOME_ID_STATUS reason)
 {
 	home_id_restore_slot(HomeIdSetClass.cur_focus);
@@ -613,10 +600,9 @@ static void home_id_navigate(bool previous)
 	}
 
 	pending_save.slot = slot;
-	pending_save.original = HomeIdSetClass.set_id[slot];
 	pending_save.target = room;
 	pending_save.previous = previous;
-	if (home_id_local_index(room, get_int_conf(SET_HOME_ID_INDEX)) >= 0)
+	if (room_index_contains(room))
 	{
 		HomeIdSetClass.layer = LAYER_DIALOG;
 		HomeIdSetClass.select = SELECT_YES;
@@ -920,6 +906,7 @@ static void home_id_read_status_display(void)
 
 static void home_id_read_start(void)
 {
+	home_id_set_status_prompt_close();
 	intercom_home_read_cancel();
 	// 保存超时后保留原快照和待核对目标，重读时不丢失原号。
 	if (!pending_save.active)
@@ -930,44 +917,6 @@ static void home_id_read_start(void)
 	read_status = HOME_READ_PENDING;
 	home_id_read_status_display();
 	KD_STAGE(KD_COMMAND, Intercom.read_id());
-}
-
-// 本地只存去重房号集合。仅在整组回读后更新，避免用旧下标覆盖其它房号。
-static void home_id_register_rooms(void)
-{
-	int count = get_int_conf(SET_HOME_ID_INDEX);
-	if (count < 0 || count > HOME_ID_CAPACITY)
-		return;
-
-	int end = count;
-	bool changed = false;
-	if (pending_save.active && !home_id_on_branch(pending_save.original))
-	{
-		int old = home_id_local_index(pending_save.original, end);
-		int actual = HomeIdSetClass.set_id[pending_save.slot];
-		if (old >= 0 && actual > 0)
-		{
-			if (home_id_local_index(actual, end) < 0)
-				UserData.home_id[old] = actual;
-			else
-			{
-				memmove(&UserData.home_id[old], &UserData.home_id[old + 1],
-						(end - old - 1) * sizeof(UserData.home_id[0]));
-				UserData.home_id[--end] = 0;
-			}
-			changed = true;
-		}
-	}
-	for (int i = 0; i < HOME_ID_SET_TOTAL_DIALOG_BOX && end < HOME_ID_CAPACITY; ++i)
-	{
-		int room = HomeIdSetClass.set_id[i];
-		if (room > 0 && home_id_local_index(room, end) < 0)
-			UserData.home_id[end++] = room;
-	}
-	if (changed || end != count)
-		user_data_save();
-	if (end != count)
-		set_int_conf(SET_HOME_ID_INDEX, end);
 }
 
 static void home_id_read_update(void)
@@ -988,7 +937,16 @@ static void home_id_read_update(void)
 		return;
 	}
 
-	home_id_register_rooms();
+	// 分支器回读与本机保存是两件事。索引写失败不重发 B1，不误报分支器失败。
+	if (!room_index_update(HomeIdSetClass.branch_number, HomeIdSetClass.set_id))
+	{
+		position area = {{190, 15}, {184, 40}};
+		text error;
+		gui_erase(&area, 0);
+		text_init(&error, &area, 18);
+		error.font_color = 0xFFFED606;
+		text_display(&error, font_str(STR_LOCAL_INDEX_ERROR));
+	}
 	for (int i = 0; i < HOME_ID_SET_TOTAL_DIALOG_BOX; ++i)
 		home_id_restore_slot(i);
 	if (pending_save.active)

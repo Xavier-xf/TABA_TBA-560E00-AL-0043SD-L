@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define CALL_NOTICE_MS 2000u
+static bool manual_back;
 static bool unavailable_visible;
 static uint32_t unavailable_ms;
 static unsigned int overlay_session;
@@ -165,7 +166,7 @@ bool monitor_overlay_poll(WidgetShowCallback redraw)
 	// 呼叫页从拨号起算 120 秒，公共通道从最近一次 B4 起算，退页时可能仍在使用。
 	// 自动退页后不重弹原画面；新加入可在同一会话重新显示，手动 X 仍生效。
 	bool shown_in_call = view.join_serial && view.join_serial == last_call_join;
-	if (!view.session || hidden_session == view.session || shown_in_call ||
+	if (!view.session || view.hidden_call || hidden_session == view.session || shown_in_call ||
 		(view.checking && view.session != overlay_session))
 	{
 		monitor_overlay_hide(redraw);
@@ -191,13 +192,14 @@ static void layout_calling_init(void)
 static void calling_back(void)
 {
 	// 即使本机退回拨号页，原监控仍可继续；同一次监控不马上再弹。
-	hidden_session = intercom_monitor_poll(false).session;
+	manual_back = true;
 	os_layout_goto(&layout_dial);
 }
 
 static void layout_calling_enter(void)
 {
 	standby_timer_close();
+	manual_back = false;
 	unavailable_visible = false;
 	key_touch_handle_register(KEY_INDEX_STAR, KEY_STATE_DOWN, calling_back);
 	CallingClass.widget_show.icon();
@@ -207,7 +209,9 @@ static void layout_calling_enter(void)
 
 static void layout_calling_quit(void)
 {
-	intercom_call_cancel();
+	unsigned int session = intercom_call_cancel(manual_back);
+	if (manual_back)
+		hidden_session = session;
 	dial_home_id_init();
 }
 

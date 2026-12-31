@@ -112,47 +112,6 @@ void jalali_to_gregorian(long jy, long jm, long jd, long out[])
     out[2] = gd;
 }
 
-/*********************************************************************************************************
- * 函 数 名 : executive_command
- * 功能说明 : 执行系统shell命令
- * 形    参 : cmd：要执行的命令字符串
- * 返 回 值 : 成功返回0，失败返回-1
- * 备    注 : 通过管道方式执行命令，使用popen/pclose实现，用于系统日期设置等操作
- *********************************************************************************************************/
-static int executive_command(char *cmd)
-{
-    FILE *pp = popen(cmd, "w"); // 建立管道
-    if (!pp)
-    {
-        return -1;
-    }
-    pclose(pp);
-    return 0;
-}
-
-/*********************************************************************************************************
- * 函 数 名 : date_set
- * 功能说明 : 设置系统日期和时间，并同步到硬件时钟
- * 形    参 : date：包含年月日时分秒的日期时间结构体指针
- * 返 回 值 : 无
- * 备    注 : 先通过date命令设置系统时间，再通过hwclock -w同步到硬件时钟
- *********************************************************************************************************/
-void date_set(struct ak_date *date)
-{
-    char date_param[64] = {0};
-    char hwclock[16] = "hwclock -w";
-    sprintf(date_param, "date -s \"%04d-%02d-%02d %02d:%02d:%02d\"",
-            date->year,
-            date->month + 1,
-            date->day + 1,
-            date->hour,
-            date->minute,
-            date->second);
-
-    executive_command(date_param);
-    executive_command(hwclock);
-}
-
 /*********************************************************************************
 @Function:    部件闪烁
 @Input:       start_cpu_time: 部件开始显示或隐藏时读取cpu的时间
@@ -229,6 +188,18 @@ void taba_btn_display(void)
     text_init(&brand_text, &brand_pos, 24);
     brand_text.font_color = 0xFFFFC800;
     text_display(&brand_text, brand);
+}
+
+// 设置页短暂显示保存/读取错误，不覆盖底部品牌区域。
+void settings_error_display(STRING_ID reason)
+{
+    position area = {{0, 0}, {480, TABA_LOGO_Y}};
+    text label;
+    gui_erase(&area, 0);
+    text_init(&label, &area, 22);
+    label.align = CENTER_MIDDLE;
+    label.font_color = 0xFFFFD740;
+    text_display(&label, font_str(reason));
 }
 
 extern void font_file_load(const resource *resource);

@@ -129,7 +129,24 @@ static bool os_event_get(event_t* ev)
 static bool os_event_set(const event_t*ev)
 {
     ak_thread_mutex_lock(&os_mutex);
-    if(os_event_total >= EVENT_QUEUE_MAX)
+    // 按键板同一时刻只有一颗按下。保留 DOWN/UP 顺序，给松手留一格。
+    bool key_up = ev->type == EVENT_TYPE_KEY && ev->arg2 == KEY_STATE_UP;
+    if (ev->type == EVENT_TYPE_KEY && ev->arg2 == KEY_STATE_LONG_DOWN)
+    {
+        // 队列中本次按压尚有 LONG 时合并；消费后允许继续上报，供 3 秒判断。
+        for (int i = os_event_total - 1; i >= 0; --i)
+        {
+            const event_t *last = &os_event_queue[(os_event_index + i) % EVENT_QUEUE_MAX];
+            if (last->type != EVENT_TYPE_KEY) continue;
+            if (last->arg1 == ev->arg1 && last->arg2 == KEY_STATE_LONG_DOWN)
+            {
+                ak_thread_mutex_unlock(&os_mutex);
+                return true;
+            }
+            break;
+        }
+    }
+    if(os_event_total >= EVENT_QUEUE_MAX - (key_up ? 0 : 1))
     {
         if(ev->type == EVENT_TYPE_KEY) KD_INC(KD_FULL);
         ak_thread_mutex_unlock(&os_mutex);
@@ -150,36 +167,7 @@ static bool os_event_set(const event_t*ev)
     return true;
 }
 
-/*************************************
-投递触摸事件
-	注意点:如果是按下事件，需要将
-队列中已有的触摸事件给清除，防止
-触摸事件滞后响应
-*************************************/
-static bool touch_and_key_event_release(void)
-{
-    ak_thread_mutex_lock(&os_mutex);
-    if(os_event_total == 0)
-    {
-        ak_thread_mutex_unlock(&os_mutex);
-        return false;
-    }
-
-    int index = os_event_index;
-    int i = 0;
-    for(i = 0 ; i < os_event_total ; i++)
-    {
-        if((os_event_queue[index].type == EVENT_TYPE_TOUCH)||(os_event_queue[index].type == EVENT_TYPE_KEY))
-        {
-            if(os_event_queue[index].type == EVENT_TYPE_KEY) KD_INC(KD_CLEARED);
-            os_event_queue[index].type = EVENT_TYPE_NONE;
-        }
-    }
-    ak_thread_mutex_unlock(&os_mutex);
-    return true;
-}
-
-
+// 只有切页时清掉上一页积压的事件。
 static void os_event_release(void)
 {
     ak_thread_mutex_lock(&os_mutex);
@@ -252,7 +240,7 @@ void os_evnet_init(void)
 {
 	printf(" *************** %s start ***************\n", __FUNCTION__);
     ak_thread_mutex_init(&os_mutex,NULL);
-    memset(os_event_queue,0,sizeof(EVENT_QUEUE_MAX));
+    memset(os_event_queue,0,sizeof(os_event_queue));
     os_event_index = 0;
     os_event_total = 0;
 
@@ -458,34 +446,17 @@ void os_layout_goto(const layout* layout)
 
 
 bool touch_point_event(unsigned char state,int x,int y){
-
-	/*************************
-	触摸按下释放前面的触摸事件
-	**************************/
-	if(state == TOUCH_STATE_DOWN){
-        touch_and_key_event_release();
-	}
-	
 	event_t event;
 	event.type = EVENT_TYPE_TOUCH;
 	event.arg1 = state;
 	event.arg2 = (x<<16)|(y&0xFFFFFF);
-	os_event_set(&event);
-	return true;
+	return os_event_set(&event);
 }
 
 bool touch_key_event(int key_index,int key_state)
 {
 	KD_BEGIN(posted_us);
 	KD_INC(key_state == KEY_STATE_DOWN ? KD_DOWN : key_state == KEY_STATE_UP ? KD_UP : KD_LONG);
-	/*************************
-	触摸按下释放前面的触摸事件
-	**************************/
-	if(key_state == KEY_STATE_DOWN)
-	{
-        touch_and_key_event_release();
-	}
-	
 	event_t event;
 	event.type = EVENT_TYPE_KEY;
 #if KEY_DIAG
@@ -494,8 +465,7 @@ bool touch_key_event(int key_index,int key_state)
 #endif
 	event.arg1 = key_index;
 	event.arg2 = key_state;
-	os_event_set(&event);
-	return true;
+	return os_event_set(&event);
 }
 
 

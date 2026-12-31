@@ -84,10 +84,10 @@ extern INFO message;
 #define TABA_LOGO_Y (272 - ROM_R_IMG_TABA_ICON_PNG_CY)
 #define TABA_LOGO_POS {{0, TABA_LOGO_Y}, {ROM_R_IMG_TABA_ICON_PNG_CX, ROM_R_IMG_TABA_ICON_PNG_CY}}
 extern void taba_btn_display(void);
+void settings_error_display(STRING_ID reason);
 extern void gregorian_to_jalali(long gy, long gm, long gd, long out[]);
 extern void jalali_to_gregorian(long jy, long jm, long jd, long out[]);
 
-extern void date_set(struct ak_date *date);
 extern void layout_init(void);
 extern void widget_blink(struct ak_timeval *start_cpu_time,
 						 long frequency_ms,

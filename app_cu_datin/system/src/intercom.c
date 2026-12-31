@@ -121,6 +121,19 @@ typedef struct
 } MONITOR_DIAL;
 static uint32_t dial_serial = 1;
 
+// X 可能比该户的 AA 00 或 B4 都早。只允许下一个会话的首帧认领这一笔。
+static struct
+{
+	uint32_t serial;
+	unsigned int room;
+} hidden_dial;
+
+static bool draining_call_ack(uint32_t now)
+{
+	return ack_drain.pending && ack_drain.room && now - ack_drain.cancelled_ms < ACK_DRAIN_MS &&
+		now - ack_drain.sent_ms < CALL_ACK_MS;
+}
+
 typedef struct
 {
 	uint16_t room; // 退出当时的房号，不随该端口下一帧变化
@@ -224,6 +237,7 @@ static void monitor_notices_clear(void)
 static void monitor_session_close(void)
 {
 	monitor.session = 0;
+	hidden_dial.serial = 0;
 	monitor.unidentified = false;
 	ack_drain.room = 0;
 	memset(monitor.dials, 0, sizeof(monitor.dials));
@@ -249,6 +263,15 @@ static bool monitor_join(unsigned char address, unsigned char token, unsigned in
 		if (++serial == 0)
 			++serial;
 		monitor.session = serial;
+		if (hidden_dial.serial)
+		{
+			uint32_t now = os_get_ms();
+			const MONITOR_DIAL *dial = &monitor.dials[dial_serial % RECENT_DIALS];
+			bool confirmed = dial->serial == dial_serial && now - dial->matched_ms < CALL_START_MS;
+			if (hidden_dial.serial != dial_serial || hidden_dial.room != room ||
+				(!confirmed && !draining_call_ack(now)))
+				hidden_dial.serial = 0;
+		}
 	}
 	if (!room)
 	{
@@ -331,7 +354,14 @@ static bool monitor_leave(unsigned char address, unsigned char token, unsigned i
 MONITOR_VIEW intercom_monitor_poll(bool show_notice)
 {
 	pthread_mutex_lock(&intercom_lock);
+	uint32_t now = os_get_ms();
+	// B4 先到时只等原有的排空窗口。未获确认就按主动监控显示，不延长任何业务计时。
+	if (monitor.session && hidden_dial.serial &&
+		monitor.dials[hidden_dial.serial % RECENT_DIALS].serial != hidden_dial.serial &&
+		!draining_call_ack(now))
+		hidden_dial.serial = 0;
 	MONITOR_VIEW view = {
+		.hidden_call = monitor.session && hidden_dial.serial,
 		.session = monitor.session,
 		.join_serial = monitor.join_serial,
 		.checking = Intercom.status == INT_READ_MONITOR_STATUS,
@@ -340,7 +370,6 @@ MONITOR_VIEW intercom_monitor_poll(bool show_notice)
 		.unidentified = monitor.unidentified,
 		.active_devices = monitor.unidentified ? 0 : monitor.active_devices,
 	};
-	uint32_t now = os_get_ms();
 	monitor_notices_expire(now);
 	if (show_notice && monitor.notice_count && (!view.checking || monitor.showing))
 	{
@@ -547,8 +576,7 @@ static void intercom_ack_process(unsigned char data1)
 	uint32_t now = os_get_ms();
 	// X 后原有的 300 ms 排空期内还没发新 B0。只补记前一户的显示身份，
 	// 不能推进新呼叫状态、提前发帧或延长原来的 3 秒确认期限。
-	if (ack_drain.pending && ack_drain.room && now - ack_drain.cancelled_ms < ACK_DRAIN_MS &&
-		now - ack_drain.sent_ms < CALL_ACK_MS)
+	if (draining_call_ack(now))
 	{
 		monitor_dial_confirmed(ack_drain.room, now);
 		ack_drain.room = 0;
@@ -1084,6 +1112,7 @@ static void intercom_call_home_id(void)
 		outgoing.status = CALL_UNAVAILABLE;
 	else
 	{
+		hidden_dial.serial = 0; // 明确改拨，旧号的迟到 B4 可以补记身份，不能收起新呼叫
 		outgoing.number = number;
 		outgoing.status = CALL_QUEUED;
 		outgoing.sent_ms = os_get_ms();
@@ -1133,9 +1162,16 @@ CALL_STATUS intercom_call_poll(void)
 	return status;
 }
 
-void intercom_call_cancel(void)
+unsigned int intercom_call_cancel(bool manual)
 {
 	pthread_mutex_lock(&intercom_lock);
+	unsigned int session = monitor.session;
+	if (manual && !session && !outgoing.session &&
+		(outgoing.status == CALL_WAIT_ACK || outgoing.status == CALL_MATCHED))
+	{
+		hidden_dial.room = outgoing.number;
+		hidden_dial.serial = dial_serial;
+	}
 	if (outgoing.status == CALL_WAIT_ACK)
 		defer_next_call(!outgoing.session || outgoing.session == monitor.session ? outgoing.number : 0);
 	// X 仅结束本地等待，不发送远端挂断，不关闭其他住户的音视频。
@@ -1144,6 +1180,7 @@ void intercom_call_cancel(void)
 	outgoing.session = 0;
 	call_finish(CALL_IDLE);
 	pthread_mutex_unlock(&intercom_lock);
+	return session;
 }
 
 static HOME_WRITE_RESULT intercom_set_home_id(unsigned char channel, unsigned int room)

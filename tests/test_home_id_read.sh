@@ -11,11 +11,12 @@ trap 'rm -f "$bin"' EXIT
     -Werror=implicit-function-declaration -Werror=format -Wformat \
     -I"$app/include/api" -I"$app/include/anyka" -I"$app/system/layout" \
     -I"$app/system/src" -I"$app/system/ui" "$tests/test_home_id_read.c" \
-    "$app/system/src/intercom.c" "$app/system/src/dialog_box.c" \
+    "$app/system/src/intercom.c" "$app/system/src/dialog_box.c" "$app/system/src/room_index.c" \
     "$app/system/layout/language.c" "$app/system/layout/layout_OutPUT.c" \
     "$app/system/layout/layout_home_id_set.c" -o "$bin"
 "$bin" "$@"
 if [ "${1:-}" = --save ]; then
     "$bin" --busy
     "$bin" --busy fa
+    "$bin" --sources
 fi
